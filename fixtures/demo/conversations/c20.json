@@ -1,0 +1,68 @@
+{
+  "id": "c20",
+  "source": "DEMO",
+  "title": "교토 가즈아 ✈️",
+  "startedAt": "2026-11-02T20:00:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자1",
+      "content": "숙소 아직 안 잡았지? 슬슬 방 없어진대",
+      "sentAt": "2026-11-02T20:00:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "응 교토역이랑 가와라마치 중에 고민 중이었어",
+      "sentAt": "2026-11-02T20:01:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자2",
+      "content": "저녁에 술 한잔하고 걸어서 들어가려면 가와라마치가 낫지 않아?",
+      "sentAt": "2026-11-02T20:02:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자1",
+      "content": "나도 가와라마치. 기온 밤 산책 하고 싶어",
+      "sentAt": "2026-11-02T20:03:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "공항 갈 때는 교토역이 편한데 마지막 날만 좀 일찍 나오면 되겠다",
+      "sentAt": "2026-11-02T20:04:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자2",
+      "content": "그럼 가와라마치로 확정?",
+      "sentAt": "2026-11-02T20:05:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "확정! 숙소는 가와라마치역 근처로 잡자. 내가 오늘 예약할게",
+      "sentAt": "2026-11-02T20:06:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자1",
+      "content": "고마워 ㅎㅎ 숙박비는 엔빵",
+      "sentAt": "2026-11-02T20:07:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자2",
+      "content": "항공권은 각자 결제한 걸로 끝난 거 맞지?",
+      "sentAt": "2026-11-02T20:08:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "응 항공권은 각자. 숙소만 내가 결제하고 정산할게",
+      "sentAt": "2026-11-02T20:09:00+09:00"
+    }
+  ]
+}

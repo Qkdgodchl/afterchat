@@ -1,0 +1,68 @@
+{
+  "id": "c11",
+  "source": "DEMO",
+  "title": "DB 공부방 🐬",
+  "startedAt": "2026-10-01T19:30:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "다들 첫 주 인덱스 범위 읽어 왔어? 오늘 8시에 시작할게",
+      "sentAt": "2026-10-01T19:30:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자1",
+      "content": "넵 B-Tree 부분까지 읽었어요",
+      "sentAt": "2026-10-01T19:31:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자2",
+      "content": "저는 커버링 인덱스까지 봤습니다",
+      "sentAt": "2026-10-01T19:32:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자3",
+      "content": "저 오늘 10분 늦을 것 같아요 ㅠ",
+      "sentAt": "2026-10-01T19:33:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "괜찮아. 발표 순서는 나 → 참여자1 → 참여자2 → 참여자3 순으로 돌릴게",
+      "sentAt": "2026-10-01T19:34:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자1",
+      "content": "좋아요. 2주차 실행계획은 제가 할게요",
+      "sentAt": "2026-10-01T19:35:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자2",
+      "content": "발표 자료는 어디 올려요? 저는 노션이 편한데",
+      "sentAt": "2026-10-01T19:36:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자3",
+      "content": "전 예제 SQL 때문에 깃허브가 나을 것 같아요",
+      "sentAt": "2026-10-01T19:37:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "음 그건 다음에 다시 얘기하자. 일단 각자 편한 데 올려 줘",
+      "sentAt": "2026-10-01T19:38:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "참여자1",
+      "content": "넵 이따 봬요",
+      "sentAt": "2026-10-01T19:39:00+09:00"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "id": "c17",
+  "source": "DEMO",
+  "title": "실행계획 발표 자료 만들기",
+  "startedAt": "2026-10-22T20:30:00+09:00",
+  "messages": [
+    {
+      "role": "USER",
+      "content": "이번 주 목요일 스터디 발표가 내 차례야. 주제는 MySQL 실행계획 읽는 법.",
+      "sentAt": "2026-10-22T20:30:00+09:00"
+    },
+    {
+      "role": "ASSISTANT",
+      "content": "발표 시간이 얼마나 되나요? 30분이면 EXPLAIN 컬럼 설명, type 값 비교, 실전 예제 순으로 구성하면 됩니다.",
+      "sentAt": "2026-10-22T20:32:00+09:00"
+    },
+    {
+      "role": "USER",
+      "content": "30분이야. Real MySQL 10장 기준으로 할 거야.",
+      "sentAt": "2026-10-22T20:34:00+09:00"
+    },
+    {
+      "role": "ASSISTANT",
+      "content": "type 컬럼은 const, ref, range, index, ALL 순으로 비교표를 만들면 이해가 쉽습니다. Extra 컬럼의 Using index, Using filesort도 꼭 다루세요.",
+      "sentAt": "2026-10-22T20:36:00+09:00"
+    },
+    {
+      "role": "USER",
+      "content": "실전 예제는 뭐가 좋을까?",
+      "sentAt": "2026-10-22T20:38:00+09:00"
+    },
+    {
+      "role": "ASSISTANT",
+      "content": "같은 쿼리를 인덱스 유무에 따라 EXPLAIN 결과가 어떻게 달라지는지 보여 주는 예제가 효과적입니다. 스터디원들이 직접 실행해 보게 하면 더 좋고요.",
+      "sentAt": "2026-10-22T20:40:00+09:00"
+    },
+    {
+      "role": "USER",
+      "content": "예제 테이블 만드는 SQL도 같이 줘.",
+      "sentAt": "2026-10-22T20:42:00+09:00"
+    },
+    {
+      "role": "ASSISTANT",
+      "content": "주문 테이블(orders)에 user_id, status, created_at 컬럼을 두고 10만 건을 넣는 스크립트로 구성했습니다. 복합 인덱스를 추가하기 전후로 EXPLAIN을 비교해 보세요.",
+      "sentAt": "2026-10-22T20:44:00+09:00"
+    }
+  ]
+}

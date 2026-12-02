@@ -608,6 +608,25 @@ model ProposalClaim {
   @@map("proposal_claims")
 }
 
+// ───────────────────────── LLM 캐시 ─────────────────────────
+
+/// 모든 LLM 호출 결과. 현재 모델은 샘플링 고정을 지원하지 않으므로
+/// 같은 입력에 같은 결과를 돌려주는 것은 이 캐시가 맡는다.
+model LlmCache {
+  id           String   @id @default(uuid())
+  /// sha256(작업 이름 + 파이프라인 버전 + 시스템 프롬프트 + 정규화된 입력)
+  key          String   @unique
+  task         String
+  model        String
+  response     Json
+  inputTokens  Int
+  outputTokens Int
+  createdAt    DateTime @default(now())
+
+  @@index([task])
+  @@map("llm_cache")
+}
+
 // ───────────────────────── 세션 ─────────────────────────
 
 /// express-session (connect-pg-simple) 저장소.
