@@ -1,0 +1,621 @@
+// Afterchat 데이터 스키마 (초안)
+// 설계 설명은 docs/schema.md 참고.
+//
+// 층 구조
+//   원문    : Conversation, Message, ImportBatch
+//   추출    : Concept, ConceptMention, Claim, ClaimSource
+//   관계    : LinkCandidate, ConversationRelation, RelationEvidence, Flow, FlowMember
+//   위키    : WikiPage, WikiPageVersion, PageCitation, Proposal, ProposalClaim
+//   운영    : User, Workspace, Membership, Connection, Job, session
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+// ───────────────────────── 운영 ─────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships Membership[]
+  connections Connection[]
+  decisions   Proposal[]   @relation("ProposalDecider")
+
+  @@map("users")
+}
+
+/// 데이터가 속하는 단위. 지금은 사용자마다 PERSONAL 1개, 팀 확장 시 TEAM 추가.
+model Workspace {
+  id        String        @id @default(uuid())
+  name      String
+  kind      WorkspaceKind @default(PERSONAL)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  memberships   Membership[]
+  connections   Connection[]
+  importBatches ImportBatch[]
+  conversations Conversation[]
+  concepts      Concept[]
+  claims        Claim[]
+  candidates    LinkCandidate[]
+  relations     ConversationRelation[]
+  flows         Flow[]
+  pages         WikiPage[]
+  proposals     Proposal[]
+  jobs          Job[]
+
+  @@map("workspaces")
+}
+
+enum WorkspaceKind {
+  PERSONAL
+  TEAM
+}
+
+model Membership {
+  id          String         @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        MembershipRole @default(OWNER)
+  createdAt   DateTime       @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@map("memberships")
+}
+
+enum MembershipRole {
+  OWNER
+  MEMBER
+}
+
+/// 외부에서 들어오는 연결(MCP 클라이언트, 카카오톡 등)의 접속 토큰과 보관 설정.
+model Connection {
+  id          String         @id @default(uuid())
+  workspaceId String
+  userId      String
+  kind        ConnectionKind
+  name        String
+  /// 토큰 원문은 저장하지 않는다.
+  tokenHash   String         @unique
+  /// 꺼 두면 capture_conversation 호출을 받아도 보관하지 않는다.
+  autoCapture Boolean        @default(true)
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime       @default(now())
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@index([workspaceId])
+  @@map("connections")
+}
+
+enum ConnectionKind {
+  MCP
+  KAKAO
+}
+
+/// 추출·관계 판정 같은 비동기 작업. analyze_conversations의 진행 상태 조회에 쓴다.
+model Job {
+  id             String    @id @default(uuid())
+  workspaceId    String
+  kind           JobKind
+  status         JobStatus @default(QUEUED)
+  conversationId String?
+  importBatchId  String?
+  attempts       Int       @default(0)
+  error          String?
+  /// 같은 작업이 중복으로 쌓이지 않게 하는 키. 예: "extract:<conversationId>:<pipelineVersion>"
+  dedupeKey      String    @unique
+  createdAt      DateTime  @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@map("jobs")
+}
+
+enum JobKind {
+  EXTRACT
+  LINK
+  CLUSTER
+  PROPOSE
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+// ───────────────────────── 원문 ─────────────────────────
+
+/// 내보내기 파일 한 번 올린 단위.
+model ImportBatch {
+  id                String         @id @default(uuid())
+  workspaceId       String
+  source            SourceKind
+  fileName          String
+  status            JobStatus      @default(QUEUED)
+  conversationCount Int            @default(0)
+  skippedDuplicates Int            @default(0)
+  error             String?
+  createdAt         DateTime       @default(now())
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@map("import_batches")
+}
+
+/// 보관함의 대화 한 개(세션 한 개, 또는 카카오톡 채팅방의 한 구간).
+model Conversation {
+  id            String             @id @default(uuid())
+  workspaceId   String
+  source        SourceKind
+  /// 원래 서비스에서의 세션 id. 모르면 비워 둔다.
+  externalId    String?
+  title         String?
+  startedAt     DateTime?
+  endedAt       DateTime?
+  /// 메시지 내용으로 만든 지문. 같은 대화를 다시 넣어도 중복 저장되지 않는다.
+  contentHash   String
+  status        ConversationStatus @default(STORED)
+  error         String?
+  connectionId  String?
+  importBatchId String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connection  Connection?   @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  importBatch ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  messages         Message[]
+  conceptMentions  ConceptMention[]
+  claims           Claim[]
+  candidatesAsA    LinkCandidate[]        @relation("CandidateA")
+  candidatesAsB    LinkCandidate[]        @relation("CandidateB")
+  relationsFrom    ConversationRelation[] @relation("RelationFrom")
+  relationsTo      ConversationRelation[] @relation("RelationTo")
+  flowMemberships  FlowMember[]
+
+  @@unique([workspaceId, contentHash])
+  @@index([workspaceId, startedAt])
+  @@map("conversations")
+}
+
+enum SourceKind {
+  MCP
+  IMPORT_CHATGPT
+  IMPORT_CLAUDE
+  IMPORT_GEMINI
+  IMPORT_KAKAO
+  DEMO
+}
+
+enum ConversationStatus {
+  STORED
+  EXTRACTED
+  LINKED
+  FAILED
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String
+  /// 대화 안에서의 순서 (0부터).
+  seq            Int
+  role           MessageRole
+  /// 단톡방 참여자 등 사람이 여럿일 때의 가명. 실명은 저장하지 않는다.
+  authorAlias    String?
+  content        String
+  sentAt         DateTime?
+
+  conversation Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  claimSources ClaimSource[]
+  evidences    RelationEvidence[]
+  mentions     ConceptMention[]
+
+  @@unique([conversationId, seq])
+  @@map("messages")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  MEMBER
+  SYSTEM
+}
+
+// ───────────────────────── 추출 ─────────────────────────
+
+/// 개념 층. 대화에서 자동으로 뽑은 주제·프로젝트·사람·도구 등.
+/// type은 고정 목록이 아니라 자동 유도된 값이다 (AutoSchemaKG식).
+model Concept {
+  id              String   @id @default(uuid())
+  workspaceId     String
+  label           String
+  /// 표기 흔들림을 줄인 비교용 이름 (소문자, 공백 정리 등).
+  normalizedLabel String
+  /// 자동 유도된 유형. 예: "project", "pricing", "person", "library"
+  type            String
+  /// 상위 개념. 예: "월 구독" → "가격 정책"
+  parentId        String?
+  embedding       Unsupported("vector")?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent    Concept?         @relation("ConceptHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Concept[]        @relation("ConceptHierarchy")
+  mentions  ConceptMention[]
+  claims    Claim[]
+  flows     Flow[]
+
+  @@unique([workspaceId, normalizedLabel])
+  @@map("concepts")
+}
+
+/// 어떤 대화(메시지)에 어떤 개념이 얼마나 등장했는지. 후보 선정의 재료.
+model ConceptMention {
+  id             String  @id @default(uuid())
+  conceptId      String
+  conversationId String
+  messageId      String?
+  /// 대화 안에서 이 개념의 비중 (0~1).
+  salience       Float
+
+  concept      Concept      @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message      Message?     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([conceptId, conversationId, messageId])
+  @@index([conversationId])
+  @@map("concept_mentions")
+}
+
+/// 원문에서 뽑은 한 문장 단위 기록.
+model Claim {
+  id                String      @id @default(uuid())
+  workspaceId       String
+  conversationId    String
+  type              ClaimType
+  /// 원문을 그대로 옮기지 않고 한 문장으로 정리한 내용.
+  statement         String
+  status            ClaimStatus @default(ACTIVE)
+  /// 무엇에 관한 주장인지 (가장 가까운 개념).
+  subjectConceptId  String?
+  embedding         Unsupported("vector")?
+  /// 추출에 쓴 모델·프롬프트 버전. 같은 버전이면 다시 추출하지 않는다.
+  pipelineVersion   String
+  createdAt         DateTime    @default(now())
+
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  subjectConcept Concept?      @relation(fields: [subjectConceptId], references: [id], onDelete: SetNull)
+  sources        ClaimSource[]
+  relationsFrom  ConversationRelation[] @relation("RelationFromClaim")
+  relationsTo    ConversationRelation[] @relation("RelationToClaim")
+  citations      PageCitation[]
+  proposals      ProposalClaim[]
+
+  @@index([workspaceId, type, status])
+  @@index([conversationId])
+  @@map("claims")
+}
+
+enum ClaimType {
+  DECISION
+  IDEA
+  TODO
+  QUESTION
+  FACT
+}
+
+enum ClaimStatus {
+  /// 유효함 (결정·아이디어·사실), 또는 아직 열려 있음 (할 일·질문)
+  ACTIVE
+  /// 다른 대화의 결정으로 대체됨
+  SUPERSEDED
+  /// 다른 대화에서 답이 나오거나 처리됨
+  RESOLVED
+}
+
+/// 주장의 근거가 된 원문 구간.
+model ClaimSource {
+  id        String @id @default(uuid())
+  claimId   String
+  messageId String
+  /// 메시지 content 안의 문자 위치 [start, end)
+  start     Int
+  end       Int
+  quote     String
+
+  claim   Claim   @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@map("claim_sources")
+}
+
+// ───────────────────────── 관계 ─────────────────────────
+
+/// 관계 판정 전 단계의 대화 쌍. 규칙 기반으로 고르고, 판정 결과를 캐시해 재실행 일관성을 지킨다.
+/// 항상 conversationAId < conversationBId 로 저장한다.
+model LinkCandidate {
+  id                 String    @id @default(uuid())
+  workspaceId        String
+  conversationAId    String
+  conversationBId    String
+  sharedConceptCount Int
+  similarity         Float
+  score              Float
+  /// 이 버전으로 판정을 마쳤으면 다시 판정하지 않는다.
+  judgedVersion      String?
+  judgedAt           DateTime?
+  createdAt          DateTime  @default(now())
+
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversationA Conversation @relation("CandidateA", fields: [conversationAId], references: [id], onDelete: Cascade)
+  conversationB Conversation @relation("CandidateB", fields: [conversationBId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationAId, conversationBId])
+  @@index([workspaceId, score])
+  @@map("link_candidates")
+}
+
+/// 대화 관계 층. 자동으로 반영되고, 사용자는 틀린 관계를 숨길 수 있다.
+/// 방향은 시간 순서: from(이전 대화) → to(이후 대화).
+model ConversationRelation {
+  id                 String         @id @default(uuid())
+  workspaceId        String
+  type               RelationType
+  fromConversationId String
+  toConversationId   String
+  /// 결정 변경·모순·해결·구체화는 주장 단위로 가리킨다.
+  fromClaimId        String?
+  toClaimId          String?
+  confidence         Float
+  /// 관계를 판정한 이유 한두 문장.
+  rationale          String
+  status             RelationStatus @default(ACTIVE)
+  pipelineVersion    String
+  /// type + from/to 대화 + from/to 주장으로 만든 키 (nullable 컬럼이 있어 복합 unique 대신 사용).
+  dedupeKey          String         @unique
+  createdAt          DateTime       @default(now())
+
+  workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fromConversation Conversation       @relation("RelationFrom", fields: [fromConversationId], references: [id], onDelete: Cascade)
+  toConversation   Conversation       @relation("RelationTo", fields: [toConversationId], references: [id], onDelete: Cascade)
+  fromClaim        Claim?             @relation("RelationFromClaim", fields: [fromClaimId], references: [id], onDelete: Cascade)
+  toClaim          Claim?             @relation("RelationToClaim", fields: [toClaimId], references: [id], onDelete: Cascade)
+  evidences        RelationEvidence[]
+  proposals        Proposal[]
+
+  @@index([workspaceId, type, status])
+  @@index([fromConversationId])
+  @@index([toConversationId])
+  @@map("conversation_relations")
+}
+
+enum RelationType {
+  /// 이전 대화를 이어서 진행
+  CONTINUES
+  /// 이전 결정을 바꿈
+  SUPERSEDES
+  /// 바꾼다는 언급 없이 서로 어긋남
+  CONTRADICTS
+  /// 이전에 남긴 질문·할 일을 해결
+  RESOLVES
+  /// 이전 아이디어를 구체화
+  REFINES
+  /// 같은 프로젝트에 속함
+  SAME_PROJECT
+}
+
+enum RelationStatus {
+  ACTIVE
+  /// 사용자가 틀린 관계라고 숨김. 같은 판정이 다시 생기지 않게 남겨 둔다.
+  DISMISSED
+}
+
+model RelationEvidence {
+  id         String @id @default(uuid())
+  relationId String
+  messageId  String
+  start      Int
+  end        Int
+  quote      String
+
+  relation ConversationRelation @relation(fields: [relationId], references: [id], onDelete: Cascade)
+  message  Message              @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([relationId])
+  @@map("relation_evidences")
+}
+
+/// 관계로 묶인 대화들의 프로젝트·주제 단위 묶음 (흐름).
+model Flow {
+  id              String   @id @default(uuid())
+  workspaceId     String
+  title           String
+  summary         String?
+  /// 흐름을 대표하는 개념.
+  anchorConceptId String?
+  pipelineVersion String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  anchorConcept Concept?     @relation(fields: [anchorConceptId], references: [id], onDelete: SetNull)
+  members       FlowMember[]
+  pages         WikiPage[]
+
+  @@index([workspaceId])
+  @@map("flows")
+}
+
+model FlowMember {
+  flowId         String
+  conversationId String
+
+  flow         Flow         @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@id([flowId, conversationId])
+  @@map("flow_members")
+}
+
+// ───────────────────────── 위키 ─────────────────────────
+
+/// 승인을 거쳐 만들어진 위키 문서.
+model WikiPage {
+  id             String         @id @default(uuid())
+  workspaceId    String
+  title          String
+  flowId         String?
+  status         WikiPageStatus @default(ACTIVE)
+  currentVersion Int            @default(1)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  flow      Flow?             @relation(fields: [flowId], references: [id], onDelete: SetNull)
+  versions  WikiPageVersion[]
+  proposals Proposal[]
+
+  @@index([workspaceId])
+  @@map("wiki_pages")
+}
+
+enum WikiPageStatus {
+  ACTIVE
+  /// 다른 문서로 병합됨
+  MERGED
+  ARCHIVED
+}
+
+model WikiPageVersion {
+  id         String   @id @default(uuid())
+  pageId     String
+  version    Int
+  summary    String
+  /// 마크다운 본문.
+  content    String
+  proposalId String?
+  createdAt  DateTime @default(now())
+
+  page      WikiPage       @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  proposal  Proposal?      @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  citations PageCitation[]
+
+  @@unique([pageId, version])
+  @@map("wiki_page_versions")
+}
+
+/// 문서 본문의 각 부분이 어떤 주장에서 왔는지.
+model PageCitation {
+  id            String @id @default(uuid())
+  pageVersionId String
+  claimId       String
+  /// 본문 안에서 인용 표시가 붙은 위치(문단·문장 번호 등). 형식은 렌더러와 함께 정한다.
+  anchor        String
+
+  pageVersion WikiPageVersion @relation(fields: [pageVersionId], references: [id], onDelete: Cascade)
+  claim       Claim           @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([pageVersionId])
+  @@map("page_citations")
+}
+
+/// 위키에 대한 변경 제안. 수락한 것만 문서에 반영한다.
+model Proposal {
+  id           String         @id @default(uuid())
+  workspaceId  String
+  kind         ProposalKind
+  status       ProposalStatus @default(PENDING)
+  /// 갱신·병합 대상 문서 (신규 생성이면 비움).
+  targetPageId String?
+  /// 병합될 문서 id 목록.
+  mergePageIds String[]       @default([])
+  /// 모순 확인 요청일 때 해당 관계.
+  relationId   String?
+  /// 제안 시점의 대상 문서 버전. 그 사이 문서가 바뀌었으면 STALE 처리.
+  baseVersion  Int?
+  /// 제목·요약·본문 초안 등.
+  draft        Json
+  rationale    String
+  dedupeKey    String         @unique
+  decidedById  String?
+  decidedAt    DateTime?
+  createdAt    DateTime       @default(now())
+
+  workspace  Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  targetPage WikiPage?             @relation(fields: [targetPageId], references: [id], onDelete: SetNull)
+  relation   ConversationRelation? @relation(fields: [relationId], references: [id], onDelete: SetNull)
+  decidedBy  User?                 @relation("ProposalDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  claims     ProposalClaim[]
+  versions   WikiPageVersion[]
+
+  @@index([workspaceId, status])
+  @@map("proposals")
+}
+
+enum ProposalKind {
+  CREATE_PAGE
+  UPDATE_PAGE
+  MERGE_PAGES
+  RESOLVE_CONTRADICTION
+}
+
+enum ProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  /// 제안 이후 대상 문서가 바뀌어 다시 만들어야 함
+  STALE
+}
+
+model ProposalClaim {
+  proposalId String
+  claimId    String
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  claim    Claim    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, claimId])
+  @@map("proposal_claims")
+}
+
+// ───────────────────────── 세션 ─────────────────────────
+
+/// express-session (connect-pg-simple) 저장소.
+model session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}
