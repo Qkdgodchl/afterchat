@@ -13,6 +13,8 @@ export interface Caller {
   connectionId: string;
   workspaceId: string;
   readOnly: boolean;
+  /** 꺼져 있으면 capture_conversation이 저장하지 않는다 */
+  autoCapture: boolean;
 }
 
 /** `Authorization: Bearer <토큰>` 또는 `x-api-key: <토큰>` */
@@ -30,5 +32,5 @@ export async function authenticate(db: PrismaClient, token: string): Promise<Cal
   });
   if (!conn || conn.revokedAt) return null;
   void db.connection.update({ where: { id: conn.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
-  return { connectionId: conn.id, workspaceId: conn.workspaceId, readOnly: conn.workspace.readOnly };
+  return { connectionId: conn.id, workspaceId: conn.workspaceId, readOnly: conn.workspace.readOnly, autoCapture: conn.autoCapture };
 }

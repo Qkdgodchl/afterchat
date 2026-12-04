@@ -1,12 +1,11 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { PrismaClient } from "@prisma/client";
-import type { EngineLlm } from "./engine/llm.js";
-import { mcpRouter } from "./mcp/server.js";
+import { mcpRouter, type McpDeps } from "./mcp/server.js";
 
 export interface AppDeps {
   db: PrismaClient;
   /** 없으면 /mcp를 열지 않는다 (헬스 체크 테스트 등) */
-  llm?: EngineLlm;
+  mcp?: Omit<McpDeps, "db">;
 }
 
 export function createApp(deps: AppDeps) {
@@ -23,7 +22,7 @@ export function createApp(deps: AppDeps) {
     }
   });
 
-  if (deps.llm) app.use("/mcp", mcpRouter({ db: deps.db, llm: deps.llm }));
+  if (deps.mcp) app.use("/mcp", mcpRouter({ db: deps.db, ...deps.mcp }));
 
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
     console.error(err);

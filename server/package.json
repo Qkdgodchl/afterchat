@@ -18,7 +18,8 @@
     "db:deploy": "prisma migrate deploy",
     "eval": "tsx --env-file=.env scripts/eval.ts",
     "seed:demo": "tsx --env-file=.env scripts/seed-demo.ts",
-    "scenario": "tsx scripts/scenario.ts"
+    "scenario": "tsx scripts/scenario.ts",
+    "check:write": "tsx --env-file=.env scripts/check-write.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

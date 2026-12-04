@@ -6,8 +6,10 @@ import type { z } from "zod";
 import { ImportFormatError } from "../capture/normalize.js";
 import type { EngineLlm } from "../engine/llm.js";
 import { BudgetExceededError } from "../llm/budget.js";
+import type { AnalysisRunner } from "../jobs/analysis.js";
 import { LlmError } from "../llm/types.js";
 import { loadGraph } from "../store/analysis.js";
+import { analyzeConversations, captureConversation, forgetConversation } from "../tools/archive.js";
 import { analyzePastedChats } from "../tools/paste.js";
 import { askWiki } from "../views/answer.js";
 import { GraphIndex } from "../views/graph.js";
@@ -21,6 +23,7 @@ import * as C from "./contracts.js";
 export interface McpDeps {
   db: PrismaClient;
   llm: EngineLlm;
+  runner: AnalysisRunner;
 }
 
 /** 도구 설명. 에이전트가 이 글을 보고 도구를 고르므로 언제 쓰는지를 분명히 적는다. */
@@ -37,7 +40,18 @@ const DESCRIPTIONS = {
     "사용자가 지금 하려는 이야기나 새 계획과 이어지는 과거 대화를 찾을 때 쓴다. 과거에 정한 결정과 어긋나면 conflicts로 알려 주므로, 새 결정을 말할 때 먼저 불러 확인한다.",
   ask_wiki: "보관된 대화 기록을 근거로 질문에 답할 때 쓴다 (예: '인앱결제 어떻게 하기로 했지?'). 답변의 [1], [2]는 원문 인용과 대응한다.",
   list_open_threads: "아직 결론이 나지 않은 질문과 할 일, 그리고 최근 다른 대화에서 해결된 항목을 볼 때 쓴다.",
+  capture_conversation:
+    "지금 나눈 대화를 사용자의 보관함에 저장할 때 쓴다. 대화가 일단락되면 부른다. 역할(user/assistant)과 내용을 원문 그대로 넣는다. " +
+    "저장 뒤 관계 분석이 뒤에서 예약되며, 결과는 get_analysis_status로 확인한다.",
+  analyze_conversations: "보관된 대화 중 아직 분석하지 않은 대화를 분석하도록 예약할 때 쓴다. 분석은 뒤에서 돌고 jobId로 진행을 볼 수 있다.",
+  forget_conversation:
+    "사용자가 특정 대화를 보관함에서 지워 달라고 할 때만 쓴다. 그 대화에서 나온 기록·관계·근거도 함께 지워지며 되돌릴 수 없다.",
 } as const;
+
+/** 분석이 끝나 그래프가 바뀌면 부른다. */
+export function invalidateGraph(workspaceId: string): void {
+  graphCache.delete(workspaceId);
+}
 
 function ok(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data as Record<string, unknown> };
@@ -62,16 +76,23 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
   const server = new McpServer({ name: "afterchat", version: "0.1.0" });
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
-    name: keyof typeof DESCRIPTIONS,
+    name: keyof typeof DESCRIPTIONS & C.ToolName,
     input: I,
     output: O,
     run: (args: z.infer<I>) => Promise<z.infer<O>>,
   ) {
+    const write = C.TOOL_CONTRACTS[name].access === "write";
     server.registerTool(
       name,
-      { description: DESCRIPTIONS[name], inputSchema: input, outputSchema: output, annotations: { readOnlyHint: true } },
+      {
+        description: DESCRIPTIONS[name],
+        inputSchema: input,
+        outputSchema: output,
+        annotations: write ? { readOnlyHint: false, destructiveHint: name === "forget_conversation" } : { readOnlyHint: true },
+      },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (async (args: any) => {
+        if (write && caller.readOnly) return fail(C.READ_ONLY_MESSAGE);
         try {
           return ok(await run(args));
         } catch (error) {
@@ -89,14 +110,21 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
 
   tool("analyze_pasted_chats", C.AnalyzePastedChatsInput, C.AnalyzePastedChatsOutput, (args) => analyzePastedChats(deps.llm, args));
 
-  tool("get_analysis_status", C.GetAnalysisStatusInput, C.GetAnalysisStatusOutput, async () => {
+  tool("get_analysis_status", C.GetAnalysisStatusInput, C.GetAnalysisStatusOutput, async (args) => {
+    const job = args.jobId
+      ? await deps.db.job.findFirst({ where: { id: args.jobId, workspaceId: caller.workspaceId }, select: { status: true } })
+      : await deps.db.job.findFirst({
+          where: { workspaceId: caller.workspaceId, kind: "LINK", status: { in: ["QUEUED", "RUNNING"] } },
+          orderBy: { createdAt: "desc" },
+          select: { status: true },
+        });
     const ix = await graphOf(deps.db, caller);
     const counts = await deps.db.conversation.groupBy({ by: ["status"], where: { workspaceId: caller.workspaceId }, _count: true });
     const n = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
     const total = counts.reduce((a, c) => a + c._count, 0);
     const analyzed = n("LINKED");
     return {
-      status: analyzed + n("FAILED") === total ? ("DONE" as const) : ("RUNNING" as const),
+      status: job?.status ?? (analyzed + n("FAILED") === total ? ("DONE" as const) : ("QUEUED" as const)),
       conversations: { total, analyzed, failed: n("FAILED") },
       summary: analyzed > 0 ? analysisSummary(ix) : null,
     };
@@ -118,6 +146,16 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
     const ix = await graphOf(deps.db, caller);
     return { open: openThreads(ix, args.types, args.flowId), recentlyResolved: resolved(ix).slice(0, 10) };
   });
+
+  tool("capture_conversation", C.CaptureConversationInput, C.CaptureConversationOutput, (args) =>
+    captureConversation(deps.db, deps.runner, caller, args),
+  );
+  tool("analyze_conversations", C.AnalyzeConversationsInput, C.AnalyzeConversationsOutput, (args) =>
+    analyzeConversations(deps.db, deps.runner, caller, args),
+  );
+  tool("forget_conversation", C.ForgetConversationInput, C.ForgetConversationOutput, (args) =>
+    forgetConversation(deps.db, deps.runner, caller, args),
+  );
 
   return server;
 }

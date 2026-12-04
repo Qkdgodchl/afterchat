@@ -24,7 +24,7 @@
 | `analyze_pasted_chats` | ✅ | 카카오톡·JSON·일반 텍스트. 단톡방 3개 대화 첫 분석 약 27초, 같은 입력 재요청은 캐시로 1초 |
 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads` | ✅ | LLM 없음 (저장된 분석 결과만 읽음) |
 | `find_related`, `ask_wiki` | ✅ | 후보 찾기는 글자 겹침, 모순 판단·답변 문장만 LLM (캐시) |
-| `capture_conversation`, `analyze_conversations`, `forget_conversation` | ⏳ | 개인 연결용, 읽기 전용 보관함에서는 거절 |
+| `capture_conversation`, `analyze_conversations`, `forget_conversation` | ✅ | 개인 연결용. 분석은 뒤에서 작업(jobs)으로 돌고 `get_analysis_status`로 확인. 읽기 전용 보관함에서는 `READ_ONLY_MESSAGE`로 거절. 확인: `npm run check:write` |
 | `list_proposals`, `decide_proposal`, `get_page` | ⏳ | 위키 (자르는 순서 2번째) |
 
 - 엔드포인트: `POST /mcp` (Streamable HTTP, 상태 없음). 인증은 `Authorization: Bearer <토큰>` 또는 `x-api-key`.

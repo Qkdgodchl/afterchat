@@ -7,9 +7,21 @@ import { bigrams, wordCoverage, type ClaimRef, type GraphIndex } from "./graph.j
  * 3) 변경·모순·해결 관계로 이어진 기록까지 넓혀  4) 시간순으로 늘어놓는다.
  */
 export function traceTopic(ix: GraphIndex, topic: string) {
+  const textOf = (c: { conversationId: string; subject: string; statement: string }) =>
+    new Set([...bigrams(c.subject), ...bigrams(c.statement), ...bigrams(ix.conv.get(c.conversationId)?.title ?? "")]);
+  const known = new Set<string>();
+  for (const c of ix.claim.values()) for (const b of textOf(c)) known.add(b);
+
   const scored = [...ix.claim.values()]
     .filter((c) => c.type === "DECISION" || c.type === "QUESTION")
-    .map((c) => ({ c, score: wordCoverage(topic, new Set([...bigrams(c.subject), ...bigrams(c.statement)])) }))
+    .map((c) => ({
+      c,
+      score: Math.max(
+        wordCoverage(topic, new Set([...bigrams(c.subject), ...bigrams(c.statement)]), known),
+        // 대화 제목만 주제와 맞는 경우는 조금 낮게
+        wordCoverage(topic, textOf(c), known) * 0.9,
+      ),
+    }))
     .filter((x) => x.score >= 0.5);
 
   if (scored.length === 0) return { topic, current: null, timeline: [] };

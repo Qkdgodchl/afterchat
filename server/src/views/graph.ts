@@ -108,10 +108,25 @@ export function bigrams(text: string): Set<string> {
  * 질문의 낱말 중 몇 %가 target에 나오는지 (0~1). 낱말 하나는 글자쌍 절반 이상이 있으면 나온 것으로 본다.
  * "가격 정책"처럼 기록에는 없는 일반어(정책)가 섞인 짧은 주제어를 글자쌍 전체로 재면 점수가 너무 낮아진다.
  */
-export function wordCoverage(query: string, target: Set<string>): number {
-  const words = query.split(/[\s,.?!·/]+/).map(normalizeLabel).filter((w) => w.length >= 2);
+export function wordCoverage(query: string, target: Set<string>, known?: Set<string>): number {
+  let words = query
+    .split(/[\s,.?!·/]+/)
+    .map((w) => stripParticle(normalizeLabel(w)))
+    .filter((w) => w.length >= 2);
+  // 보관함 어디에도 안 나오는 낱말(예: "정책", "심을")은 빼고 잰다. 하나도 안 남으면 0.
+  if (known) {
+    words = words.filter((w) => coverage(bigrams(w), known) >= 0.5);
+    if (words.length === 0) return 0;
+  }
   if (words.length === 0) return coverage(bigrams(query), target);
   return words.filter((w) => coverage(bigrams(w), target) >= 0.5).length / words.length;
+}
+
+const PARTICLES = ["에서", "으로", "에게", "까지", "부터", "처럼", "이랑", "에", "을", "를", "이", "가", "은", "는", "의", "로", "와", "과", "도", "랑"];
+/** 낱말 끝의 흔한 조사를 뗀다 ("텃밭에" → "텃밭"). 남는 말이 두 글자 이상일 때만. */
+export function stripParticle(word: string): string {
+  for (const p of PARTICLES) if (word.endsWith(p) && word.length - p.length >= 2) return word.slice(0, -p.length);
+  return word;
 }
 
 /** query의 글자쌍 중 몇 %가 target에 있는지 (0~1) */
