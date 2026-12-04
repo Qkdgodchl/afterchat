@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type Source = "MCP" | "IMPORT_CHATGPT" | "IMPORT_CLAUDE" | "IMPORT_GEMINI" | "IMPORT_KAKAO" | "DEMO";
+export type Source = "MCP" | "IMPORT_CHATGPT" | "IMPORT_CLAUDE" | "IMPORT_GEMINI" | "IMPORT_KAKAO" | "DEMO" | "PASTE";
 export type Role = "USER" | "ASSISTANT" | "MEMBER" | "SYSTEM";
 
 export interface ParsedMessage {

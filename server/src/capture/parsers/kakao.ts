@@ -87,6 +87,11 @@ function readLines(text: string): { title?: string; lines: RawLine[] } {
   return { title, lines };
 }
 
+/** 카카오톡 내보내기 메시지 줄이 하나라도 있으면 카카오톡 형식으로 본다. */
+export function looksLikeKakaoExport(text: string): boolean {
+  return text.split(/\r?\n/).some((row) => PC_MSG.test(row) || MOBILE_MSG.test(row) || IOS_MSG.test(row));
+}
+
 function escapeRegExp(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

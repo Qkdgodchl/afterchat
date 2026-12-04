@@ -66,6 +66,8 @@ export interface CachedLlmOptions {
   versionOf: (task: LlmTask) => string;
   /** 일시적 오류 재시도 횟수 (SDK 자체 재시도와 별도로, 해석 실패 등에 적용) */
   retries?: number;
+  /** 캐시에 없어 실제로 API를 부르기 직전에 호출된다. 예산 초과면 여기서 던진다. */
+  beforeCall?: (task: LlmTask) => Promise<void>;
 }
 
 /** 같은 입력이면 처음 계산한 결과를 그대로 돌려준다. 재실행 일관성의 핵심. */
@@ -84,6 +86,7 @@ export class CachedLlm {
       };
     }
 
+    await this.opts.beforeCall?.(req.task);
     const retries = this.opts.retries ?? 1;
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {

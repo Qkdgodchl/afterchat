@@ -1,7 +1,7 @@
 # 데이터 스키마 (초안)
 
 스키마 정의: [`server/prisma/schema.prisma`](../server/prisma/schema.prisma)
-PostgreSQL + Prisma 6, 의미 검색용으로 pgvector 확장을 씁니다.
+PostgreSQL + Prisma 6, 의미 검색용으로 pgvector 확장을 씁니다. 운영 DB는 관리형 Postgres(Neon)이고, 앱은 풀러 주소(`DATABASE_URL`), 마이그레이션은 직접 연결 주소(`DIRECT_URL`)를 씁니다.
 
 ## 층 구조
 
@@ -83,6 +83,6 @@ erDiagram
 
 ## 아직 정하지 않은 것
 
-- **임베딩 차원**: 빌더에서 쓸 임베딩 모델이 정해지면 `vector`를 `vector(차원)`으로 고정하고 HNSW 인덱스를 추가합니다. 인덱스는 Prisma가 직접 지원하지 않아 마이그레이션 SQL로 넣습니다.
+- **임베딩 차원 (결정)**: MCP 서버 안에서 돌리는 multilingual-e5-small 기준 `vector(384)`. HNSW 인덱스(cosine)는 Prisma가 직접 지원하지 않아 `prisma/migrations/0001_init/migration.sql` 끝에 직접 넣었습니다.
 - **`ConceptMention`의 중복 방지**: `messageId`가 비어 있으면 PostgreSQL 복합 unique가 중복을 막지 못합니다. 대화 단위 등장은 애플리케이션에서 upsert로 처리하거나, 이후 `dedupeKey`로 바꿉니다.
 - **`PageCitation.anchor` 형식**: 문단·문장 번호로 할지, 본문 안 인용 표시로 할지 웹 뷰어 렌더러와 함께 정합니다.

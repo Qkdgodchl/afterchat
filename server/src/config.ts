@@ -6,8 +6,12 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1),
   /** 비어 있으면 SDK가 다른 자격 증명(ant auth login 등)을 찾는다. */
   ANTHROPIC_API_KEY: z.string().optional(),
+  /** 셸에 다른 도구용 ANTHROPIC_BASE_URL이 있어도 따라가지 않도록 주소를 명시한다. */
+  LLM_BASE_URL: z.string().url().default("https://api.anthropic.com"),
   LLM_MODEL: z.string().default("claude-opus-5-5"),
   LLM_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("low"),
+  /** 하루(한국 시각) LLM 사용 상한, 달러. 넘으면 새 계산을 멈춘다. 캐시에 있는 결과는 계속 나간다. */
+  LLM_DAILY_BUDGET_USD: z.coerce.number().positive().default(5),
   /** 프롬프트·설정이 바뀌면 올린다. LLM 캐시와 추출·판정 결과의 버전 키에 들어간다. */
   PIPELINE_REVISION: z.string().default("1"),
 });

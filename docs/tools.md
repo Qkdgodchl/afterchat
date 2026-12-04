@@ -6,6 +6,31 @@
 - 근거(`Evidence`)는 `대화 id + 메시지 순번 + 역할 + 인용문`입니다. 모든 관계·주장·답변은 근거를 함께 돌려줍니다.
 - 같은 입력에는 같은 출력을 돌려줍니다. LLM이 관여하는 결과는 캐시에서 나옵니다.
 
+## 도구 성격과 두 가지 연결
+
+| 성격 | 뜻 | 도구 |
+|---|---|---|
+| `read` | 보관함을 읽기만 함 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `find_related`, `ask_wiki`, `list_open_threads`, `list_proposals`, `get_page` |
+| `stateless` | 보관함을 쓰지 않고 입력만으로 답함 | `analyze_pasted_chats` |
+| `write` | 보관함을 바꿈 | `capture_conversation`, `analyze_conversations`, `decide_proposal`, `forget_conversation` |
+
+- **빌더 에이전트 (심사·시연용 운영 엔드포인트)**: `read` + `stateless` 도구만 붙이고, 토큰은 **읽기 전용 데모 보관함**에 묶습니다. 누가 몇 번 불러도 보관함이 바뀌지 않으므로 같은 질문에 같은 답이 나옵니다. 혹시 쓰기 도구가 불려도 서버가 거절하고 "대화를 붙여 넣으면 즉석 분석한다"는 안내(`READ_ONLY_MESSAGE`)를 돌려줍니다.
+- **개인 연결 (실사용)**: Claude·ChatGPT 같은 AI 클라이언트에 MCP 서버로 붙여 모든 도구를 씁니다. 대화가 끝날 때마다 `capture_conversation`으로 쌓이고 관계도가 자랍니다.
+
+## 구현 상태 (2026-12-04)
+
+| 도구 | 상태 | 비고 |
+|---|---|---|
+| `analyze_pasted_chats` | ✅ | 카카오톡·JSON·일반 텍스트. 단톡방 3개 대화 첫 분석 약 27초, 같은 입력 재요청은 캐시로 1초 |
+| `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads` | ✅ | LLM 없음 (저장된 분석 결과만 읽음) |
+| `find_related`, `ask_wiki` | ✅ | 후보 찾기는 글자 겹침, 모순 판단·답변 문장만 LLM (캐시) |
+| `capture_conversation`, `analyze_conversations`, `forget_conversation` | ⏳ | 개인 연결용, 읽기 전용 보관함에서는 거절 |
+| `list_proposals`, `decide_proposal`, `get_page` | ⏳ | 위키 (자르는 순서 2번째) |
+
+- 엔드포인트: `POST /mcp` (Streamable HTTP, 상태 없음). 인증은 `Authorization: Bearer <토큰>` 또는 `x-api-key`.
+- 시연 시나리오 확인: `npm run scenario -- --repeat=3` (기본 `http://localhost:3000/mcp`, `--url=`로 배포 주소). 시나리오 전체를 MCP 클라이언트로 부르고 응답이 회차마다 같은지 비교합니다.
+- 즉석 분석은 하루 LLM 사용액이 `LLM_DAILY_BUDGET_USD`(기본 5달러)를 넘으면 멈추고 안내 문구를 돌려줍니다. 캐시에 있는 입력은 계속 됩니다.
+
 ## 공통 값
 
 | 이름 | 값 |
@@ -34,6 +59,23 @@
 분석 진행 상황과, 끝났다면 결과 요약(흐름 수, 관계 유형별 수, 주장 유형별 수, 열린 질문 수)을 돌려줍니다.
 
 - 입력: `jobId`(생략하면 작업 공간 전체)
+
+### `analyze_pasted_chats`
+채팅에 붙여 넣은 대화들을 **저장하지 않고** 그 자리에서 분석합니다. 보관함이 없는 사람도, 심사위원도 자기 대화로 바로 써 볼 수 있는 경로입니다.
+
+- 입력: `text`(최대 40,000자), `selfName`(카카오톡 본인 이름)
+- 받는 형식: 카카오톡 대화 내보내기 텍스트, ChatGPT·Claude 내보내기 JSON, 또는 아래처럼 직접 적은 대화. 한 번에 대화 12개까지(넘으면 앞의 12개와 안내).
+  ```
+  제목: 가격 정책 고민
+  날짜: 2026-11-03
+  나: 월 구독으로 갈까?
+  AI: 월 구독이 무난합니다.
+  ---
+  나: 연 구독으로 바꾸자
+  ```
+- 출력: `conversations`(가명 처리된 참여자), `flows`, `relations`, `decisions`(지금 유효한 결정과 대체된 이전 결정), `conflicts`, `open`, `resolved`, `notes`, `stored: false`
+- 카카오톡 단톡방은 6시간 이상 끊기면 다른 대화로 나눠 관계를 찾습니다. 실명은 `참여자N`으로 바뀌고 응답에 실명이 나가지 않습니다.
+- 같은 텍스트를 다시 보내면 캐시 덕에 같은 결과가 나옵니다.
 
 ## 관계
 
@@ -98,8 +140,16 @@
 
 ## 시연 시나리오와 도구 호출 순서
 
-1. "내 대화들 정리해줘" → `get_analysis_status` → `get_conversation_map`
-2. "가격 정책 흐름 보여줘" → `trace_topic`
-3. "아직 안 풀린 질문 있어?" → `list_open_threads`
-4. 새 대화에서 가격 이야기 → `find_related` (어긋나면 `conflicts`)
-5. "이 프로젝트 위키로 정리해줘" → `list_proposals` → `decide_proposal` → `get_page`
+심사위원이 운영 엔드포인트로 그대로 따라 할 수 있는 순서입니다. 모두 `read`/`stateless`라 몇 번을 반복해도 결과가 같습니다.
+
+**A. 내 대화를 바로 분석 (즉석 분석)**
+1. 팀 단톡방 내보내기 텍스트를 붙여 넣고 "여기서 정한 거, 바뀐 거, 안 풀린 거 정리해줘" → `analyze_pasted_chats`
+
+**B. 쌓인 보관함에서 찾기 (데모 보관함, 대화 30개)**
+2. "내 대화들 정리해줘" → `get_analysis_status` → `get_conversation_map`
+3. "가격 정책 흐름 보여줘" → `trace_topic`
+4. "아직 안 풀린 질문 있어?" → `list_open_threads`
+5. "안드로이드부터 출시하려고 하는데 괜찮을까?" → `find_related` (과거 iOS 우선 결정과 어긋남 → `conflicts`)
+6. "책갈피 프로젝트 위키 보여줘" → `get_page` (승인된 문서와 근거 인용), 대기 중 제안은 `list_proposals`
+
+위키 제안 **승인**(`decide_proposal`)은 보관함을 바꾸므로 운영 엔드포인트에서는 하지 않고, 시연 영상에서 개인 연결로 보여 줍니다.

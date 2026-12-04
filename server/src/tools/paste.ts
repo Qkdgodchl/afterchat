@@ -1,0 +1,48 @@
+import type { z } from "zod";
+import { parsePasted } from "../capture/parsers/pasted.js";
+import { analyze, type EngineLlm } from "../engine/index.js";
+import { speakerOf } from "../engine/text.js";
+import { PASTE_LIMITS, type AnalyzePastedChatsInput, type AnalyzePastedChatsOutput } from "../mcp/contracts.js";
+import { GraphIndex, type GraphConversation } from "../views/graph.js";
+import { conflicts, decisions, openThreads, resolved } from "../views/summary.js";
+
+/** 붙여 넣은 대화를 저장하지 않고 분석한다. 같은 텍스트면 LLM 캐시 덕에 같은 결과가 나온다. */
+export async function analyzePastedChats(
+  llm: EngineLlm,
+  input: z.infer<typeof AnalyzePastedChatsInput>,
+): Promise<z.infer<typeof AnalyzePastedChatsOutput>> {
+  const { conversations: parsed, notes } = parsePasted(input.text, {
+    selfName: input.selfName,
+    maxConversations: PASTE_LIMITS.maxConversations,
+  });
+
+  // id는 붙여 넣은 순서대로 p1, p2… (같은 입력이면 같은 id → 같은 캐시 키)
+  const conversations: GraphConversation[] = parsed.map((c, i) => ({
+    id: `p${i + 1}`,
+    title: c.title,
+    startedAt: c.startedAt,
+    source: "PASTE",
+    messages: c.messages.map((m, seq) => ({ seq, role: m.role, authorAlias: m.authorAlias, content: m.content })),
+  }));
+
+  const result = await analyze(conversations, llm, { concurrency: 12 });
+  const ix = new GraphIndex({ conversations, ...result });
+
+  if (conversations.length === 1) notes.push("대화가 하나라 대화 사이의 관계는 찾지 않았습니다. '---' 줄로 여러 대화를 나눠 붙여 넣으면 관계를 찾습니다.");
+
+  return {
+    stored: false,
+    conversations: conversations.map((c) => ({
+      ...ix.convRef(c.id),
+      messageCount: c.messages.length,
+      participants: [...new Set(c.messages.map(speakerOf))],
+    })),
+    flows: result.flows.map((f) => ({ title: f.title, summary: f.summary, conversationIds: f.conversationIds })),
+    relations: result.relations.map((r) => ix.relationRef(r)),
+    decisions: decisions(ix),
+    conflicts: conflicts(ix),
+    open: openThreads(ix),
+    resolved: resolved(ix),
+    notes,
+  };
+}

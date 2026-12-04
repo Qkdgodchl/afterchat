@@ -168,6 +168,52 @@ export const FindRelatedOutput = z.object({
     .describe("지금 내용이 과거 유효한 결정과 어긋날 때"),
 });
 
+// ───────────── 즉석 분석 (저장하지 않음) ─────────────
+
+/** 한 번에 받는 붙여 넣기 크기. 요청 한 번 안에 분석을 끝내기 위한 상한. */
+export const PASTE_LIMITS = { maxChars: 40_000, maxConversations: 12 } as const;
+
+export const AnalyzePastedChatsInput = z.object({
+  text: z
+    .string()
+    .min(1)
+    .max(PASTE_LIMITS.maxChars)
+    .describe(
+      "분석할 대화 원문. 카카오톡 대화 내보내기 텍스트, ChatGPT·Claude 내보내기 JSON, " +
+        "또는 '나:'/'AI:'로 시작하는 줄로 적은 대화. 대화가 여럿이면 '---' 줄로 나눈다",
+    ),
+  selfName: z.string().optional().describe("카카오톡 대화에서 본인 이름. 주면 '나'로 표시"),
+});
+export const AnalyzePastedChatsOutput = z.object({
+  stored: z.literal(false).describe("즉석 분석은 아무것도 저장하지 않는다"),
+  conversations: z.array(
+    ConversationRefSchema.extend({
+      messageCount: z.number().int(),
+      participants: z.array(z.string()).describe("가명. 실명은 돌려주지 않는다"),
+    }),
+  ),
+  flows: z.array(
+    z.object({
+      title: z.string(),
+      summary: z.string().nullable(),
+      conversationIds: z.array(z.string()),
+    }),
+  ),
+  relations: z.array(RelationRefSchema),
+  decisions: z.array(
+    z.object({
+      current: ClaimRefSchema,
+      history: z.array(ClaimRefSchema).describe("이 결정으로 대체된 이전 결정, 오래된 순"),
+    }),
+  ),
+  conflicts: z.array(
+    z.object({ a: ClaimRefSchema, b: ClaimRefSchema, explanation: z.string() }),
+  ),
+  open: z.array(ClaimRefSchema).describe("아직 열린 질문과 할 일"),
+  resolved: z.array(z.object({ claim: ClaimRefSchema, resolvedBy: ClaimRefSchema })),
+  notes: z.array(z.string()).describe("잘린 대화, 읽지 못한 줄 같은 안내"),
+});
+
 // ───────────── 활용 ─────────────
 
 export const AskWikiInput = z.object({
@@ -258,19 +304,40 @@ export const ForgetConversationOutput = z.object({
 
 // ───────────── 도구 목록 ─────────────
 
+/**
+ * 도구가 보관함에 하는 일.
+ *   read      : 읽기만 한다. 읽기 전용(데모) 보관함에서도 쓸 수 있다.
+ *   write     : 보관함을 바꾼다. 읽기 전용 보관함에서는 거절한다.
+ *   stateless : 보관함을 쓰지 않는다. 입력만으로 답한다.
+ * 빌더(심사용) 에이전트에는 read와 stateless 도구만 붙인다.
+ */
+export type ToolAccess = "read" | "write" | "stateless";
+
 export const TOOL_CONTRACTS = {
-  capture_conversation: { input: CaptureConversationInput, output: CaptureConversationOutput },
-  analyze_conversations: { input: AnalyzeConversationsInput, output: AnalyzeConversationsOutput },
-  get_analysis_status: { input: GetAnalysisStatusInput, output: GetAnalysisStatusOutput },
-  get_conversation_map: { input: GetConversationMapInput, output: GetConversationMapOutput },
-  trace_topic: { input: TraceTopicInput, output: TraceTopicOutput },
-  find_related: { input: FindRelatedInput, output: FindRelatedOutput },
-  ask_wiki: { input: AskWikiInput, output: AskWikiOutput },
-  list_open_threads: { input: ListOpenThreadsInput, output: ListOpenThreadsOutput },
-  list_proposals: { input: ListProposalsInput, output: ListProposalsOutput },
-  decide_proposal: { input: DecideProposalInput, output: DecideProposalOutput },
-  get_page: { input: GetPageInput, output: GetPageOutput },
-  forget_conversation: { input: ForgetConversationInput, output: ForgetConversationOutput },
-} as const;
+  capture_conversation: { access: "write", input: CaptureConversationInput, output: CaptureConversationOutput },
+  analyze_conversations: { access: "write", input: AnalyzeConversationsInput, output: AnalyzeConversationsOutput },
+  get_analysis_status: { access: "read", input: GetAnalysisStatusInput, output: GetAnalysisStatusOutput },
+  analyze_pasted_chats: { access: "stateless", input: AnalyzePastedChatsInput, output: AnalyzePastedChatsOutput },
+  get_conversation_map: { access: "read", input: GetConversationMapInput, output: GetConversationMapOutput },
+  trace_topic: { access: "read", input: TraceTopicInput, output: TraceTopicOutput },
+  find_related: { access: "read", input: FindRelatedInput, output: FindRelatedOutput },
+  ask_wiki: { access: "read", input: AskWikiInput, output: AskWikiOutput },
+  list_open_threads: { access: "read", input: ListOpenThreadsInput, output: ListOpenThreadsOutput },
+  list_proposals: { access: "read", input: ListProposalsInput, output: ListProposalsOutput },
+  decide_proposal: { access: "write", input: DecideProposalInput, output: DecideProposalOutput },
+  get_page: { access: "read", input: GetPageInput, output: GetPageOutput },
+  forget_conversation: { access: "write", input: ForgetConversationInput, output: ForgetConversationOutput },
+} as const satisfies Record<string, { access: ToolAccess; input: z.ZodType; output: z.ZodType }>;
 
 export type ToolName = keyof typeof TOOL_CONTRACTS;
+
+/** 읽기 전용 보관함에서 쓰기 도구를 부르면 돌려주는 안내. 에이전트가 그대로 이용자에게 전한다. */
+export const READ_ONLY_MESSAGE =
+  "이 보관함은 시연용이라 읽기만 할 수 있습니다. 내 대화를 분석하려면 대화 원문을 붙여 넣어 주세요. " +
+  "저장하지 않고 그 자리에서 관계를 찾아 드립니다.";
+
+export function toolsFor(mode: "builder" | "full"): ToolName[] {
+  return (Object.keys(TOOL_CONTRACTS) as ToolName[]).filter(
+    (name) => mode === "full" || TOOL_CONTRACTS[name].access !== "write",
+  );
+}

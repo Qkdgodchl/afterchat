@@ -15,7 +15,10 @@
     "test:watch": "vitest",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "eval": "tsx --env-file=.env scripts/eval.ts",
+    "seed:demo": "tsx --env-file=.env scripts/seed-demo.ts",
+    "scenario": "tsx scripts/scenario.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

@@ -1,0 +1,152 @@
+import type { PrismaClient } from "@prisma/client";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { Router, type Request, type Response } from "express";
+import type { z } from "zod";
+import { ImportFormatError } from "../capture/normalize.js";
+import type { EngineLlm } from "../engine/llm.js";
+import { BudgetExceededError } from "../llm/budget.js";
+import { LlmError } from "../llm/types.js";
+import { loadGraph } from "../store/analysis.js";
+import { analyzePastedChats } from "../tools/paste.js";
+import { askWiki } from "../views/answer.js";
+import { GraphIndex } from "../views/graph.js";
+import { analysisSummary, conversationMap } from "../views/map.js";
+import { findRelated } from "../views/related.js";
+import { openThreads, resolved } from "../views/summary.js";
+import { traceTopic } from "../views/trace.js";
+import { authenticate, tokenFrom, type Caller } from "./auth.js";
+import * as C from "./contracts.js";
+
+export interface McpDeps {
+  db: PrismaClient;
+  llm: EngineLlm;
+}
+
+/** 도구 설명. 에이전트가 이 글을 보고 도구를 고르므로 언제 쓰는지를 분명히 적는다. */
+const DESCRIPTIONS = {
+  analyze_pasted_chats:
+    "사용자가 대화 원문(카카오톡 대화 내보내기, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣고 정리·분석을 요청할 때 쓴다. " +
+    "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순을 돌려준다. 아무것도 저장하지 않는다. " +
+    "사용자가 붙여 넣은 텍스트를 text에 그대로 넣는다. 여러 대화는 '---' 줄로 나뉜다.",
+  get_analysis_status: "보관함 전체 현황(대화 수, 흐름 수, 관계 유형별 수, 기록 유형별 수, 열린 질문 수)을 볼 때 쓴다. '내 대화들 정리해줘'처럼 전체를 물을 때 먼저 부른다.",
+  get_conversation_map:
+    "보관함의 대화들이 어떤 흐름(프로젝트)으로 묶이고 서로 어떤 관계인지 관계도를 볼 때 쓴다. flowId를 주면 그 흐름 안만 본다.",
+  trace_topic: "하나의 주제·결정(예: 가격 정책, 출시 플랫폼, 숙소)이 여러 대화에 걸쳐 어떻게 바뀌어 왔는지 시간순으로 볼 때 쓴다. 지금 유효한 결정(current)도 돌려준다.",
+  find_related:
+    "사용자가 지금 하려는 이야기나 새 계획과 이어지는 과거 대화를 찾을 때 쓴다. 과거에 정한 결정과 어긋나면 conflicts로 알려 주므로, 새 결정을 말할 때 먼저 불러 확인한다.",
+  ask_wiki: "보관된 대화 기록을 근거로 질문에 답할 때 쓴다 (예: '인앱결제 어떻게 하기로 했지?'). 답변의 [1], [2]는 원문 인용과 대응한다.",
+  list_open_threads: "아직 결론이 나지 않은 질문과 할 일, 그리고 최근 다른 대화에서 해결된 항목을 볼 때 쓴다.",
+} as const;
+
+function ok(data: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data as Record<string, unknown> };
+}
+
+function fail(message: string) {
+  return { content: [{ type: "text" as const, text: message }], isError: true };
+}
+
+/** 데모 보관함처럼 바뀌지 않는 보관함은 그래프를 메모리에 둔다. */
+const graphCache = new Map<string, { ix: GraphIndex; at: number }>();
+async function graphOf(db: PrismaClient, caller: Caller): Promise<GraphIndex> {
+  const hit = graphCache.get(caller.workspaceId);
+  const ttl = caller.readOnly ? Infinity : 30_000;
+  if (hit && Date.now() - hit.at < ttl) return hit.ix;
+  const ix = new GraphIndex(await loadGraph(db, caller.workspaceId));
+  graphCache.set(caller.workspaceId, { ix, at: Date.now() });
+  return ix;
+}
+
+export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
+  const server = new McpServer({ name: "afterchat", version: "0.1.0" });
+
+  function tool<I extends z.ZodObject, O extends z.ZodObject>(
+    name: keyof typeof DESCRIPTIONS,
+    input: I,
+    output: O,
+    run: (args: z.infer<I>) => Promise<z.infer<O>>,
+  ) {
+    server.registerTool(
+      name,
+      { description: DESCRIPTIONS[name], inputSchema: input, outputSchema: output, annotations: { readOnlyHint: true } },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (async (args: any) => {
+        try {
+          return ok(await run(args));
+        } catch (error) {
+          if (error instanceof BudgetExceededError) {
+            return fail("오늘 새로 분석할 수 있는 양을 다 썼습니다. 이미 분석한 대화는 그대로 볼 수 있고, 새 대화 분석은 내일 다시 할 수 있습니다.");
+          }
+          if (error instanceof ImportFormatError) return fail(`대화를 읽지 못했습니다: ${error.message}`);
+          if (error instanceof LlmError && error.reason === "refusal") return fail("이 내용은 분석할 수 없습니다.");
+          console.error(`[${name}]`, error);
+          return fail("분석 중 오류가 났습니다. 잠시 뒤 다시 시도해 주세요.");
+        }
+      }) as never,
+    );
+  }
+
+  tool("analyze_pasted_chats", C.AnalyzePastedChatsInput, C.AnalyzePastedChatsOutput, (args) => analyzePastedChats(deps.llm, args));
+
+  tool("get_analysis_status", C.GetAnalysisStatusInput, C.GetAnalysisStatusOutput, async () => {
+    const ix = await graphOf(deps.db, caller);
+    const counts = await deps.db.conversation.groupBy({ by: ["status"], where: { workspaceId: caller.workspaceId }, _count: true });
+    const n = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
+    const total = counts.reduce((a, c) => a + c._count, 0);
+    const analyzed = n("LINKED");
+    return {
+      status: analyzed + n("FAILED") === total ? ("DONE" as const) : ("RUNNING" as const),
+      conversations: { total, analyzed, failed: n("FAILED") },
+      summary: analyzed > 0 ? analysisSummary(ix) : null,
+    };
+  });
+
+  tool("get_conversation_map", C.GetConversationMapInput, C.GetConversationMapOutput, async (args) =>
+    conversationMap(await graphOf(deps.db, caller), args.flowId, args.relationTypes),
+  );
+
+  tool("trace_topic", C.TraceTopicInput, C.TraceTopicOutput, async (args) => traceTopic(await graphOf(deps.db, caller), args.topic));
+
+  tool("find_related", C.FindRelatedInput, C.FindRelatedOutput, async (args) =>
+    findRelated(await graphOf(deps.db, caller), deps.llm, args.text, args.limit),
+  );
+
+  tool("ask_wiki", C.AskWikiInput, C.AskWikiOutput, async (args) => askWiki(await graphOf(deps.db, caller), deps.llm, args.question));
+
+  tool("list_open_threads", C.ListOpenThreadsInput, C.ListOpenThreadsOutput, async (args) => {
+    const ix = await graphOf(deps.db, caller);
+    return { open: openThreads(ix, args.types, args.flowId), recentlyResolved: resolved(ix).slice(0, 10) };
+  });
+
+  return server;
+}
+
+/** POST /mcp : 상태 없는 Streamable HTTP. 요청마다 서버를 새로 만든다. */
+export function mcpRouter(deps: McpDeps): Router {
+  const router = Router();
+
+  router.post("/", async (req: Request, res: Response) => {
+    const token = tokenFrom(req.headers);
+    const caller = token ? await authenticate(deps.db, token) : null;
+    if (!caller) {
+      res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "연결 토큰이 없거나 올바르지 않습니다." }, id: null });
+      return;
+    }
+    const server = buildMcpServer(deps, caller);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on("close", () => {
+      void transport.close();
+      void server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  });
+
+  const notAllowed = (_req: Request, res: Response) => {
+    res.status(405).json({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null });
+  };
+  router.get("/", notAllowed);
+  router.delete("/", notAllowed);
+  return router;
+}

@@ -9,6 +9,7 @@ export interface AnthropicProviderOptions {
   model: string;
   effort: Effort;
   apiKey?: string;
+  baseURL?: string;
   client?: Anthropic;
 }
 
@@ -26,7 +27,12 @@ export class AnthropicProvider implements LlmProvider {
   constructor(opts: AnthropicProviderOptions) {
     this.model = opts.model;
     this.effort = opts.effort;
-    this.client = opts.client ?? new Anthropic(opts.apiKey ? { apiKey: opts.apiKey } : {});
+    this.client =
+      opts.client ??
+      new Anthropic({
+        ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
+        ...(opts.baseURL ? { baseURL: opts.baseURL } : {}),
+      });
   }
 
   async generate<S extends z.ZodType>(req: LlmRequest<S>): Promise<LlmResult<z.infer<S>>> {
@@ -74,7 +80,11 @@ export class AnthropicProvider implements LlmProvider {
       data: response.parsed_output as z.infer<S>,
       model: response.model,
       usage: {
-        inputTokens: response.usage.input_tokens,
+        // 프롬프트 캐시에 쓰고 읽은 분량까지 합친 실제 입력량
+        inputTokens:
+          response.usage.input_tokens +
+          (response.usage.cache_creation_input_tokens ?? 0) +
+          (response.usage.cache_read_input_tokens ?? 0),
         outputTokens: response.usage.output_tokens,
       },
       cached: false,

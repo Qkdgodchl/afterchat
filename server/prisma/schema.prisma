@@ -15,7 +15,10 @@ generator client {
 
 datasource db {
   provider   = "postgresql"
+  /// 앱이 쓰는 주소. 관리형 DB(Neon)에서는 커넥션 풀러 주소.
   url        = env("DATABASE_URL")
+  /// 마이그레이션이 쓰는 직접 연결 주소. 로컬에서는 DATABASE_URL과 같아도 된다.
+  directUrl  = env("DIRECT_URL")
   extensions = [vector]
 }
 
@@ -41,6 +44,8 @@ model Workspace {
   id        String        @id @default(uuid())
   name      String
   kind      WorkspaceKind @default(PERSONAL)
+  /// 심사·시연용 데모 보관함. 쓰기 도구(수집·분석·승인·삭제)를 거절해 누가 불러도 같은 결과를 보장한다.
+  readOnly  Boolean       @default(false)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
@@ -180,6 +185,9 @@ model Conversation {
   endedAt       DateTime?
   /// 메시지 내용으로 만든 지문. 같은 대화를 다시 넣어도 중복 저장되지 않는다.
   contentHash   String
+  /// 분석이 만든 한두 문장 요약과 소속 프로젝트 이름 (관련 대화 찾기·흐름 이름에 쓴다)
+  summary       String?
+  project       String?
   status        ConversationStatus @default(STORED)
   error         String?
   connectionId  String?
@@ -212,6 +220,8 @@ enum SourceKind {
   IMPORT_GEMINI
   IMPORT_KAKAO
   DEMO
+  /// 채팅에 붙여 넣어 즉석 분석한 대화. 보관하지 않으므로 DB에는 남지 않는다.
+  PASTE
 }
 
 enum ConversationStatus {
@@ -262,7 +272,8 @@ model Concept {
   type            String
   /// 상위 개념. 예: "월 구독" → "가격 정책"
   parentId        String?
-  embedding       Unsupported("vector")?
+  /// multilingual-e5-small 임베딩 (384차원). 인덱스는 마이그레이션 SQL의 HNSW.
+  embedding       Unsupported("vector(384)")?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -306,7 +317,8 @@ model Claim {
   status            ClaimStatus @default(ACTIVE)
   /// 무엇에 관한 주장인지 (가장 가까운 개념).
   subjectConceptId  String?
-  embedding         Unsupported("vector")?
+  /// multilingual-e5-small 임베딩 (384차원).
+  embedding         Unsupported("vector(384)")?
   /// 추출에 쓴 모델·프롬프트 버전. 같은 버전이면 다시 추출하지 않는다.
   pipelineVersion   String
   createdAt         DateTime    @default(now())

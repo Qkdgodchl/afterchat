@@ -3,6 +3,8 @@ import type { z } from "zod";
 /** 파이프라인 안에서 LLM이 맡는 작업 이름. 캐시 키와 버전에 들어간다. */
 export type LlmTask =
   | "extract"
+  | "canonicalize"
+  | "group_projects"
   | "judge_relation"
   | "name_flow"
   | "answer"
