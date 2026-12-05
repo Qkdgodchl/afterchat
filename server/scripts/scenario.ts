@@ -2,6 +2,7 @@
  * 시연 시나리오를 MCP 클라이언트로 그대로 호출하고, 여러 번 반복해 응답이 같은지 본다.
  *   npm run scenario                          로컬 서버 (http://localhost:3000/mcp), 2회
  *   npm run scenario -- --url=https://… --repeat=3
+ *   npm run scenario -- --anon               인증 헤더 없이 (DEMO_TOKEN 대신 쓰기 확인)
  * 토큰은 server/.demo-token 또는 AFTERCHAT_TOKEN 환경 변수.
  */
 import { createHash } from "node:crypto";
@@ -34,7 +35,9 @@ async function main() {
   const hashes: string[][] = [];
   for (let round = 1; round <= repeat; round++) {
     const client = new Client({ name: "afterchat-scenario", version: "0.1.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+    // --anon: 인증 헤더 없이 (서버의 DEMO_TOKEN으로 데모 보관함에 붙는지 확인)
+    const headers: Record<string, string> = process.argv.includes("--anon") ? {} : { Authorization: `Bearer ${token}` };
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }));
     if (round === 1) console.log(`도구: ${(await client.listTools()).tools.map((t) => t.name).join(", ")}\n`);
     const row: string[] = [];
     for (const [label, name, args] of steps) {

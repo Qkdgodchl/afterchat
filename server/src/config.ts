@@ -14,6 +14,11 @@ const EnvSchema = z.object({
   LLM_DAILY_BUDGET_USD: z.coerce.number().positive().default(5),
   /** 프롬프트·설정이 바뀌면 올린다. LLM 캐시와 추출·판정 결과의 버전 키에 들어간다. */
   PIPELINE_REVISION: z.string().default("1"),
+  /**
+   * 토큰 없이 들어온 MCP 요청에 쓸 연결 토큰 (빌더 MCP 카드가 인증 헤더를 못 붙이는 경우).
+   * 읽기 전용 보관함의 토큰만 받아들인다 — 쓰기 가능한 보관함 토큰이면 무시하고 거절한다.
+   */
+  DEMO_TOKEN: z.string().optional(),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

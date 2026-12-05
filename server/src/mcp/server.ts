@@ -25,6 +25,8 @@ export interface McpDeps {
   db: PrismaClient;
   llm: EngineLlm;
   runner: AnalysisRunner;
+  /** 토큰 없는 요청을 읽기 전용 데모 보관함으로 받기 위한 토큰 */
+  fallbackToken?: string;
 }
 
 /** 도구 설명. 에이전트가 이 글을 보고 도구를 고르므로 언제 쓰는지를 분명히 적는다. */
@@ -182,8 +184,11 @@ export function mcpRouter(deps: McpDeps): Router {
   const router = Router();
 
   router.post("/", async (req: Request, res: Response) => {
-    const token = tokenFrom(req.headers);
-    const caller = token ? await authenticate(deps.db, token) : null;
+    const own = tokenFrom(req.headers);
+    const token = own ?? deps.fallbackToken ?? null;
+    let caller = token ? await authenticate(deps.db, token) : null;
+    // 대신 쓰는 토큰은 읽기 전용 보관함일 때만 (설정 실수로 쓰기 가능한 보관함이 열리지 않게)
+    if (caller && !own && !caller.readOnly) caller = null;
     if (!caller) {
       res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "연결 토큰이 없거나 올바르지 않습니다." }, id: null });
       return;

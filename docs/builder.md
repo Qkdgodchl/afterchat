@@ -61,14 +61,27 @@
 - 심사위원이 자기 데이터로 써 보는 길은 `analyze_pasted_chats` (붙여 넣기 → 즉석 분석, 저장 안 함). 요청 한 번 안에 끝나도록 입력 상한(40,000자, 대화 12개)을 둔다. 판단은 전부 MCP 서버가 하고, 에이전트는 도구 고르기와 답변 문장만 만든다 (플랜의 "빌더 에이전트는 얇게"와 일치).
 - **개발 중에는 외부 MCP 연결**로 붙여 검수 없이 Playground에서 바로 시험한다.
 - **제출용은 Git 소스 빌드로 빌더에 직접 띄우는 것을 목표**로 하되, 서버 검수가 늦어지면 외부 연결 그대로 제출한다. 어느 쪽이든 에이전트 릴리즈 검수는 한 번 필요하다.
-- 비밀 값(DB 주소, Anthropic 키, 연결 토큰)은 시크릿 5칸 안에서 해결: `DATABASE_URL`, `DIRECT_URL`, `ANTHROPIC_API_KEY`, `MCP_AUTH_TOKEN`.
-- 서버 저장소 루트 또는 `server/`에 Dockerfile 필요 (Dockerfile 경로 지정 가능).
+- 비밀 값은 시크릿 5칸 중 3칸: `DATABASE_URL`, `ANTHROPIC_API_KEY`, `DEMO_TOKEN` (아래 표).
 
-## 서버 이미지
+## 서버 이미지와 빌더 등록 (12/5 확정)
 
-- `server/Dockerfile` (node:24-slim, 2단계 빌드, 포트 3000, `node dist/server.js`). Git 소스 빌드 때 Dockerfile 경로는 `server/Dockerfile`, 빌드 맥락은 `server/`.
-- 환경 변수: `DATABASE_URL`, `ANTHROPIC_API_KEY` (시크릿), `LLM_DAILY_BUDGET_USD` (선택). 마이그레이션은 컨테이너가 아니라 배포 전에 `npm run db:deploy`로 한 번 (`DIRECT_URL` 필요).
-- 데모 보관함은 `npm run seed:demo`로 미리 채운다 (캐시 재사용, 비용 0). 빌더 MCP 도구 카드에 넣을 토큰은 `server/.demo-token` (커밋 안 함).
+빌더 "MCP Server 생성 → Git 소스 빌드" 화면에는 빌드 위치 칸이 없어 **저장소 맨 위가 빌드 위치**다. 그래서 맨 위 `Dockerfile`(server/ 를 복사해 빌드)을 쓴다. `server/Dockerfile`은 로컬에서 server/ 기준으로 빌드할 때용.
+
+| 칸 | 값 |
+|---|---|
+| 유형 | Git 소스 빌드 |
+| 이름 / Slug | `Afterchat MCP` / `afterchat-mcp` → 주소 `https://afterchat-mcp.<domain>/mcp` |
+| Git URL / 브랜치 | `https://github.com/Qkdgodchl/afterchat.git` / `main` |
+| Dockerfile 경로 | `Dockerfile` (기본값) |
+| PAT | 비움 (공개 저장소) |
+| 컨테이너 포트 | `8000` (이미지 기본 PORT=8000. 8080은 플랫폼 예약) |
+| 시크릿 | `DATABASE_URL`(Neon 풀러 주소), `ANTHROPIC_API_KEY`, `DEMO_TOKEN`(server/.demo-token 내용) |
+| 환경 변수 | 없음 (필요하면 `LLM_DAILY_BUDGET_USD`) |
+
+- `DIRECT_URL`은 마이그레이션 때만 필요하다. 컨테이너에는 넣지 않는다 (없이 기동 확인).
+- `DEMO_TOKEN`: 빌더 MCP 카드가 인증 헤더를 붙이지 않아도, 토큰 없는 요청을 **읽기 전용 데모 보관함**으로 받는다. 쓰기 가능한 보관함의 토큰을 넣으면 무시하고 거절한다. 개인 연결은 자기 토큰(`Authorization: Bearer` 또는 `x-api-key`)을 쓴다.
+- 확인: `npm run scenario -- --url=https://afterchat-mcp.<domain>/mcp --anon --repeat=3`
+- 마이그레이션은 배포 전에 로컬에서 `npm run db:deploy`. 데모 보관함은 `npm run seed:demo`로 미리 채운다 (캐시 재사용, 비용 0).
 
 ## 재실행 일관성 관련
 

@@ -9,7 +9,7 @@ const config = loadConfig();
 const db = getDb();
 const llm = createLlm(config, db);
 const runner = new AnalysisRunner({ db, llm, pipelineVersion: pipelineVersion(config), onAnalyzed: invalidateGraph });
-const app = createApp({ db, mcp: { llm, runner } });
+const app = createApp({ db, mcp: { llm, runner, fallbackToken: config.DEMO_TOKEN } });
 
 const server = app.listen(config.PORT, () => {
   console.log(`afterchat server listening on :${config.PORT}`);
