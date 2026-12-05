@@ -185,7 +185,7 @@ export const AnalyzePastedChatsInput = z.object({
   selfName: z.string().optional().describe("카카오톡 대화에서 본인 이름. 주면 '나'로 표시"),
 });
 export const AnalyzePastedChatsOutput = z.object({
-  stored: z.literal(false).describe("즉석 분석은 아무것도 저장하지 않는다"),
+  stored: z.literal(false).describe("붙여 넣은 원문은 보관함에 저장하지 않는다. 분석 결과는 30일 동안 캐시에 남는다"),
   conversations: z.array(
     ConversationRefSchema.extend({
       messageCount: z.number().int(),
@@ -337,7 +337,7 @@ export type ToolName = keyof typeof TOOL_CONTRACTS;
 /** 읽기 전용 보관함에서 쓰기 도구를 부르면 돌려주는 안내. 에이전트가 그대로 이용자에게 전한다. */
 export const READ_ONLY_MESSAGE =
   "이 보관함은 시연용이라 읽기만 할 수 있습니다. 내 대화를 분석하려면 대화 원문을 붙여 넣어 주세요. " +
-  "저장하지 않고 그 자리에서 관계를 찾아 드립니다.";
+  "원문을 저장하지 않고 그 자리에서 관계를 찾아 드립니다.";
 
 export function toolsFor(mode: "builder" | "full"): ToolName[] {
   return (Object.keys(TOOL_CONTRACTS) as ToolName[]).filter(

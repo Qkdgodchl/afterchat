@@ -19,6 +19,8 @@ export interface LlmRequest<S extends z.ZodType> {
   input: string;
   schema: S;
   maxTokens?: number;
+  /** 캐시에 남길 때 붙이는 보관 구분. "paste"는 보관 기한이 지나면 지운다. 캐시 키에는 들어가지 않는다. */
+  retention?: "paste";
 }
 
 export interface LlmUsage {

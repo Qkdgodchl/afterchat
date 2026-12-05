@@ -27,7 +27,7 @@ export async function analyzePastedChats(
     messages: c.messages.map((m, seq) => ({ seq, role: m.role, authorAlias: m.authorAlias, content: m.content })),
   }));
 
-  const result = await analyze(conversations, llm, { concurrency: 12, judgeConcurrency: 32, onProgress });
+  const result = await analyze(conversations, retained(llm), { concurrency: 12, judgeConcurrency: 32, onProgress });
   const ix = new GraphIndex({ conversations, ...result });
 
   if (conversations.length === 1) notes.push("대화가 하나라 대화 사이의 관계는 찾지 않았습니다. '---' 줄로 여러 대화를 나눠 붙여 넣으면 관계를 찾습니다.");
@@ -52,4 +52,9 @@ export async function analyzePastedChats(
       .filter((d) => d !== null)
       .map((d) => ({ title: d.title, content: d.content.replace(/ \[\d+\]/g, "") })),
   };
+}
+
+/** 붙여 넣은 대화의 분석 결과는 보관 기한이 있는 캐시로 남긴다 (원문은 저장하지 않는다). */
+function retained(llm: EngineLlm): EngineLlm {
+  return { generate: (req) => llm.generate({ ...req, retention: "paste" }) };
 }

@@ -33,20 +33,20 @@ export interface McpDeps {
 const DESCRIPTIONS = {
   analyze_pasted_chats:
     "사용자가 대화 원문(카카오톡 대화 내보내기, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣고 정리·분석을 요청할 때 쓴다. " +
-    "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순을 돌려준다. 아무것도 저장하지 않는다. " +
+    "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순을 돌려준다. 원문은 저장하지 않으며, 분석 결과(요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 30일 동안 캐시에 남았다가 지워진다. " +
     "사용자가 붙여 넣은 텍스트를 text에 그대로 넣는다. 여러 대화는 '---' 줄로 나뉜다.",
-  get_analysis_status: "보관함 전체 현황(대화 수, 흐름 수, 관계 유형별 수, 기록 유형별 수, 열린 질문 수)을 볼 때 쓴다. '내 대화들 정리해줘'처럼 전체를 물을 때 먼저 부른다.",
+  get_analysis_status: "보관함 전체 현황(대화 수, 흐름 수, 관계 유형별 수, 기록 유형별 수, 열린 질문 수)을 볼 때 쓴다.",
   get_conversation_map:
     "보관함의 대화들이 어떤 흐름(프로젝트)으로 묶이고 서로 어떤 관계인지 관계도를 볼 때 쓴다. flowId를 주면 그 흐름 안만 본다.",
   trace_topic: "하나의 주제·결정(예: 가격 정책, 출시 플랫폼, 숙소)이 여러 대화에 걸쳐 어떻게 바뀌어 왔는지 시간순으로 볼 때 쓴다. 지금 유효한 결정(current)도 돌려준다.",
   find_related:
-    "사용자가 지금 하려는 이야기나 새 계획과 이어지는 과거 대화를 찾을 때 쓴다. 과거에 정한 결정과 어긋나면 conflicts로 알려 주므로, 새 결정을 말할 때 먼저 불러 확인한다.",
+    "사용자가 지금 하려는 이야기나 새 계획과 이어지는 과거 대화를 찾을 때 쓴다. 새 계획·결정이 과거 결정과 충돌하는지 확인할 때도 쓴다. 충돌하는 과거 결정은 conflicts로 돌려준다.",
   ask_wiki: "보관된 대화 기록을 근거로 질문에 답할 때 쓴다 (예: '인앱결제 어떻게 하기로 했지?'). 답변의 [1], [2]는 원문 인용과 대응한다.",
   list_open_threads: "아직 결론이 나지 않은 질문과 할 일, 그리고 최근 다른 대화에서 해결된 항목을 볼 때 쓴다.",
   capture_conversation:
-    "지금 나눈 대화를 사용자의 보관함에 저장할 때 쓴다. 대화가 일단락되면 부른다. 역할(user/assistant)과 내용을 원문 그대로 넣는다. " +
+    "사용자가 지금 나눈 대화를 보관함에 저장해 달라고 할 때만 쓴다. 역할(user/assistant)과 내용을 원문 그대로 넣는다. 저장된 대화는 사용자가 forget_conversation으로 지울 때까지 보관된다. " +
     "저장 뒤 관계 분석이 뒤에서 예약되며, 결과는 get_analysis_status로 확인한다.",
-  analyze_conversations: "보관된 대화 중 아직 분석하지 않은 대화를 분석하도록 예약할 때 쓴다. 분석은 뒤에서 돌고 jobId로 진행을 볼 수 있다.",
+  analyze_conversations: "사용자가 보관된 대화의 분석을 요청할 때, 아직 분석하지 않은 대화를 분석하도록 예약한다. 분석은 뒤에서 돌고 jobId로 진행을 볼 수 있다.",
   list_proposals:
     "위키에 반영되기를 기다리는 제안(새 문서, 문서 갱신)을 볼 때 쓴다. 분석으로 흐름이 생기거나 바뀌면 제안이 올라오고, 사용자가 승인해야 문서가 된다. 초안 본문과 근거를 함께 돌려준다.",
   decide_proposal:
@@ -57,6 +57,16 @@ const DESCRIPTIONS = {
   forget_conversation:
     "사용자가 특정 대화를 보관함에서 지워 달라고 할 때만 쓴다. 그 대화에서 나온 기록·관계·근거도 함께 지워지며 되돌릴 수 없다.",
 } as const;
+
+/** 서버 안내문: 하는 일과 데이터 처리 방식. 도구 사용을 지시하지 않고 사실만 적는다. */
+export const SERVER_INSTRUCTIONS = [
+  "Afterchat은 AI 대화와 카카오톡 대화에서 결정, 바뀐 결정, 안 풀린 질문, 대화 사이의 관계를 찾아 근거와 함께 보여 주고, 사용자가 승인한 것만 위키 문서로 남긴다.",
+  "데이터 처리:",
+  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석한다. 분석 결과(요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
+  "- 보관한 대화(capture_conversation): 사용자가 저장을 요청한 대화만 보관하며, 사용자가 forget_conversation으로 지울 때까지 남는다. 지우면 그 대화에서 나온 기록, 관계, 위키 근거도 함께 지워진다.",
+  "- 저장 위치: PostgreSQL (Neon, 싱가포르 리전). 분석에는 Anthropic Claude API를 쓰며, 분석할 내용이 그 API로 전송된다.",
+  "- 데모 보관함은 가상 인물의 예시 대화이며 읽기 전용이다.",
+].join("\n");
 
 /** 분석이 끝나 그래프가 바뀌면 부른다. */
 export function invalidateGraph(workspaceId: string): void {
@@ -83,7 +93,7 @@ async function graphOf(db: PrismaClient, caller: Caller): Promise<GraphIndex> {
 }
 
 export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
-  const server = new McpServer({ name: "afterchat", version: "0.1.0" });
+  const server = new McpServer({ name: "afterchat", version: "0.1.2" }, { instructions: SERVER_INSTRUCTIONS });
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
     name: keyof typeof DESCRIPTIONS & C.ToolName,

@@ -93,7 +93,7 @@ export class CachedLlm {
       try {
         const result = await this.opts.provider.generate(req);
         await this.opts.store.set(key, {
-          task: req.task,
+          task: (req.retention ? `${req.retention}:${req.task}` : req.task) as LlmTask,
           model: result.model,
           response: result.data,
           inputTokens: result.usage.inputTokens,
@@ -112,4 +112,14 @@ export class CachedLlm {
 /** 파이프라인 버전: 작업 이름 + 개정 번호 + 공급자 + 모델 + 노력 수준. */
 export function makeVersionOf(opts: { revision: string; provider: string; model: string; effort: string }) {
   return (task: LlmTask) => `${task}@r${opts.revision}/${opts.provider}/${opts.model}/${opts.effort}`;
+}
+
+/** 붙여 넣은 대화에서 나온 캐시의 보관 기한 (일) */
+export const PASTE_RETENTION_DAYS = 30;
+
+/** 보관 기한이 지난 즉석 분석 캐시를 지운다. 지운 개수를 돌려준다. */
+export async function purgeExpiredPasteCache(db: PrismaClient, now = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - PASTE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  const r = await db.llmCache.deleteMany({ where: { task: { startsWith: "paste:" }, createdAt: { lt: before } } });
+  return r.count;
 }

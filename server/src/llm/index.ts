@@ -5,7 +5,7 @@ import { budgetGuard } from "./budget.js";
 import { CachedLlm, makeVersionOf, PrismaLlmCacheStore } from "./cache.js";
 
 export * from "./types.js";
-export { CachedLlm, MemoryLlmCacheStore, cacheKey, makeVersionOf } from "./cache.js";
+export { CachedLlm, MemoryLlmCacheStore, cacheKey, makeVersionOf, purgeExpiredPasteCache, PASTE_RETENTION_DAYS } from "./cache.js";
 export { BudgetExceededError } from "./budget.js";
 
 /** 파이프라인 버전 문자열 (저장하는 결과에 함께 남긴다) */

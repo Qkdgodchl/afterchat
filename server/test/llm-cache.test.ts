@@ -22,6 +22,19 @@ function fakeProvider(responses: Array<{ answer: string } | LlmError>) {
 const req = { task: "extract" as const, system: "sys", input: "hello", schema: Schema };
 
 describe("CachedLlm", () => {
+  it("즉석 분석 결과는 보관 구분을 붙여 남기고, 캐시 키는 그대로다", async () => {
+    const { provider, calls } = fakeProvider([{ answer: "A" }]);
+    const store = new MemoryLlmCacheStore();
+    const llm = new CachedLlm({ provider, store, versionOf: makeVersionOf({ revision: "1", provider: "fake", model: "m", effort: "low" }) });
+
+    await llm.generate({ ...req, retention: "paste" });
+    const again = await llm.generate(req);
+
+    expect([...store.entries.values()].map((e) => e.task)).toEqual(["paste:extract"]);
+    expect(again.cached).toBe(true);
+    expect(calls()).toBe(1);
+  });
+
   it("같은 요청은 공급자를 한 번만 호출하고 같은 결과를 돌려준다", async () => {
     const { provider, calls } = fakeProvider([{ answer: "A" }, { answer: "B" }]);
     const llm = new CachedLlm({ provider, store: new MemoryLlmCacheStore(), versionOf: makeVersionOf({ revision: "1", provider: "fake", model: "m", effort: "low" }) });
