@@ -78,6 +78,7 @@
 | 시크릿 | `DATABASE_URL`(Neon 풀러 주소), `ANTHROPIC_API_KEY`, `DEMO_TOKEN`(server/.demo-token 내용) |
 | 환경 변수 | 없음 (필요하면 `LLM_DAILY_BUDGET_USD`) |
 
+- **첫 MCP 서버 릴리즈(0.1.0)는 취약점 검사에서 반려**됐다 (12/5): node:24-slim(Debian 12)의 zlib CVE-2023-45853 Critical. 베이스를 node:24-alpine으로 바꾸고 실행 이미지에서 npm·yarn·corepack을 지웠다. 로컬 확인: zlib 1.4-r0, 시크릿 3개만으로 기동, 시나리오 통과. 검사 기준은 Critical 차단으로 보인다 (High는 언급 없음).
 - `DIRECT_URL`은 마이그레이션 때만 필요하다. 컨테이너에는 넣지 않는다 (없이 기동 확인).
 - `DEMO_TOKEN`: 빌더 MCP 카드가 인증 헤더를 붙이지 않아도, 토큰 없는 요청을 **읽기 전용 데모 보관함**으로 받는다. 쓰기 가능한 보관함의 토큰을 넣으면 무시하고 거절한다. 개인 연결은 자기 토큰(`Authorization: Bearer` 또는 `x-api-key`)을 쓴다.
 - 확인: `npm run scenario -- --url=https://afterchat-mcp.<domain>/mcp --anon --repeat=3`
