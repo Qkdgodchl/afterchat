@@ -37,6 +37,9 @@ async function main() {
     const client = new Client({ name: "afterchat-scenario", version: "0.1.0" });
     // --anon: 인증 헤더 없이 (서버의 DEMO_TOKEN으로 데모 보관함에 붙는지 확인)
     const headers: Record<string, string> = process.argv.includes("--anon") ? {} : { Authorization: `Bearer ${token}` };
+    // --compact: 빌더 에이전트가 받는 압축 응답 그대로 본다. 기본은 전체 응답(요약 출력용)
+    const compact = process.argv.includes("--compact");
+    if (!compact) headers["x-afterchat-output"] = "full";
     await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }));
     if (round === 1) console.log(`도구: ${(await client.listTools()).tools.map((t) => t.name).join(", ")}\n`);
     const row: string[] = [];
@@ -47,8 +50,9 @@ async function main() {
       const body = res.structuredContent ?? res.content;
       row.push(createHash("sha256").update(JSON.stringify(body)).digest("hex").slice(0, 10));
       if (round === 1) {
-        console.log(`## ${label} (${name}, ${(ms / 1000).toFixed(1)}초${res.isError ? ", 오류" : ""})`);
-        console.log(summarize(name, body as Record<string, any>), "\n");
+        const text = (res.content as Array<{ text?: string }>)[0]?.text ?? "";
+        console.log(`## ${label} (${name}, ${(ms / 1000).toFixed(1)}초, 본문 ${text.length.toLocaleString()}자${res.isError ? ", 오류" : ""})`);
+        console.log(compact ? `생략: ${JSON.stringify(JSON.parse(text).생략 ?? {})}\n${text.slice(0, 300)} …` : summarize(name, body as Record<string, any>), "\n");
       }
     }
     hashes.push(row);

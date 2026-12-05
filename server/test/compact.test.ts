@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { COMPACT_BUDGET, compactResult } from "../src/mcp/compact.js";
+
+const conv = (n: number) => ({ id: `c${n}`, title: `대화 ${n}`, startedAt: `2026-11-${String(n).padStart(2, "0")}T03:00:00.000Z`, source: "PASTE" });
+const claim = (n: number, statement: string) => ({
+  id: `k${n}`,
+  type: "DECISION",
+  statement,
+  status: "ACTIVE",
+  conversation: conv(n),
+  evidence: [{ conversationId: `c${n}`, messageSeq: 0, role: "참여자1", quote: statement }],
+});
+const rel = (n: number, type: string) => ({
+  id: `r${n}`,
+  type,
+  from: conv(n),
+  to: conv(n + 1),
+  fromClaim: null,
+  toClaim: null,
+  rationale: "이유 ".repeat(60),
+  confidence: 0.9,
+  evidence: [],
+});
+
+const paste = {
+  stored: false,
+  conversations: Array.from({ length: 8 }, (_, i) => ({ ...conv(i + 1), messageCount: 5, participants: ["참여자1"] })),
+  flows: [{ title: "출사", summary: "요약", conversationIds: ["c1"] }],
+  relations: Array.from({ length: 30 }, (_, i) => rel(i + 1, i % 2 ? "SAME_PROJECT" : "SUPERSEDES")),
+  decisions: [{ current: claim(3, "숙소는 게스트하우스"), history: [{ ...claim(2, "숙소는 펜션"), status: "SUPERSEDED" }] }],
+  conflicts: [],
+  open: [claim(4, "일출 장소 미정")],
+  resolved: [],
+  notes: [],
+  wikiDrafts: [{ title: "출사", content: "# 출사\n본문" }],
+};
+
+describe("compactResult", () => {
+  it("상한 안에 들고, 결정·열린 질문·위키 초안을 관계보다 먼저 남긴다", () => {
+    const text = compactResult("analyze_pasted_chats", paste);
+    expect(text.length).toBeLessThanOrEqual(COMPACT_BUDGET);
+    const o = JSON.parse(text);
+    expect(Object.keys(o).slice(0, 4)).toEqual(["notes", "flows", "relationCounts", "decisions"]);
+    expect(o.decisions[0].current).toEqual({
+      type: "DECISION",
+      statement: "숙소는 게스트하우스",
+      conversation: "대화 3 (11/3)",
+      quote: '참여자1: "숙소는 게스트하우스"',
+    });
+    expect(o.decisions[0].history[0].status).toBe("SUPERSEDED");
+    expect(o.open).toHaveLength(1);
+    expect(o.wikiDrafts).toHaveLength(1);
+    expect(o.relationCounts).toEqual({ SUPERSEDES: 15, SAME_PROJECT: 15 });
+    expect(o.생략.relations).toBeGreaterThan(0);
+    expect(o.stored).toBeUndefined();
+  });
+
+  it("관계도는 결정 변경 관계를 같은 프로젝트 관계보다 먼저 남긴다", () => {
+    const text = compactResult("get_conversation_map", { flows: [], conversations: [], relations: paste.relations, unlinkedConversations: 0 });
+    const o = JSON.parse(text);
+    const types = o.relations.map((r: { type: string }) => r.type);
+    expect(types.slice(0, 15).every((t: string) => t === "SUPERSEDES")).toBe(true);
+    expect(o.생략.relations).toBeGreaterThan(0);
+  });
+
+  it("같은 입력이면 같은 응답", () => {
+    expect(compactResult("analyze_pasted_chats", paste)).toBe(compactResult("analyze_pasted_chats", structuredClone(paste)));
+  });
+
+  it("목록을 다 덜어도 넘치면 긴 본문을 자른다", () => {
+    const text = compactResult("get_page", { id: "p", title: "t", version: 1, summary: "s", content: "가".repeat(10_000), flowId: null, citations: [] });
+    expect(text.length).toBeLessThanOrEqual(COMPACT_BUDGET + 200);
+    expect(JSON.parse(text).content).toMatch(/이하 .*자 생략/);
+  });
+});

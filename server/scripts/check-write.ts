@@ -48,7 +48,7 @@ async function main() {
 
   const connect = async (t: string) => {
     const c = new Client({ name: "check-write", version: "0.1.0" });
-    await c.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${t}` } } }));
+    await c.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${t}`, "x-afterchat-output": "full" } } }));
     return c;
   };
   const call = async (c: Client, name: string, args: Record<string, unknown> = {}) => {

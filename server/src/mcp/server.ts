@@ -11,6 +11,7 @@ import { LlmError } from "../llm/types.js";
 import { loadGraph } from "../store/analysis.js";
 import { analyzeConversations, captureConversation, forgetConversation } from "../tools/archive.js";
 import { analyzePastedChats } from "../tools/paste.js";
+import { compactResult } from "./compact.js";
 import { askWiki } from "../views/answer.js";
 import { GraphIndex } from "../views/graph.js";
 import { analysisSummary, conversationMap } from "../views/map.js";
@@ -73,8 +74,14 @@ export function invalidateGraph(workspaceId: string): void {
   graphCache.delete(workspaceId);
 }
 
-function ok(data: unknown) {
+/** 전체 응답: 구조화 결과까지 (스크립트·개인 연결에서 `x-afterchat-output: full`로 요청) */
+function okFull(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data as Record<string, unknown> };
+}
+
+/** 기본 응답: 에이전트가 잘리지 않게 받도록 중요한 항목부터 압축한 텍스트 */
+function okCompact(tool: string, data: unknown) {
+  return { content: [{ type: "text" as const, text: compactResult(tool, data) }] };
 }
 
 function fail(message: string) {
@@ -92,8 +99,13 @@ async function graphOf(db: PrismaClient, caller: Caller): Promise<GraphIndex> {
   return ix;
 }
 
-export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
-  const server = new McpServer({ name: "afterchat", version: "0.1.2" }, { instructions: SERVER_INSTRUCTIONS });
+export interface BuildOptions {
+  /** true면 구조화 결과(outputSchema)까지 돌려준다. 기본은 압축 텍스트 */
+  fullOutput?: boolean;
+}
+
+export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions = {}): McpServer {
+  const server = new McpServer({ name: "afterchat", version: "0.1.3" }, { instructions: SERVER_INSTRUCTIONS });
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
     name: keyof typeof DESCRIPTIONS & C.ToolName,
@@ -107,14 +119,15 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
       {
         description: DESCRIPTIONS[name],
         inputSchema: input,
-        outputSchema: output,
+        ...(opts.fullOutput ? { outputSchema: output } : {}),
         annotations: write ? { readOnlyHint: false, destructiveHint: name === "forget_conversation" } : { readOnlyHint: true },
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (async (args: any) => {
         if (write && caller.readOnly) return fail(C.READ_ONLY_MESSAGE);
         try {
-          return ok(await run(args));
+          const data = await run(args);
+          return opts.fullOutput ? okFull(data) : okCompact(name, data);
         } catch (error) {
           if (error instanceof BudgetExceededError) {
             return fail("오늘 새로 분석할 수 있는 양을 다 썼습니다. 이미 분석한 대화는 그대로 볼 수 있고, 새 대화 분석은 내일 다시 할 수 있습니다.");
@@ -203,7 +216,7 @@ export function mcpRouter(deps: McpDeps): Router {
       res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "연결 토큰이 없거나 올바르지 않습니다." }, id: null });
       return;
     }
-    const server = buildMcpServer(deps, caller);
+    const server = buildMcpServer(deps, caller, { fullOutput: req.headers["x-afterchat-output"] === "full" });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       void transport.close();
