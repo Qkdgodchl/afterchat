@@ -19,7 +19,9 @@
     "eval": "tsx --env-file=.env scripts/eval.ts",
     "seed:demo": "tsx --env-file=.env scripts/seed-demo.ts",
     "scenario": "tsx scripts/scenario.ts",
-    "check:write": "tsx --env-file=.env scripts/check-write.ts"
+    "check:write": "tsx --env-file=.env scripts/check-write.ts",
+    "time:paste": "tsx --env-file=.env scripts/time-paste.ts",
+    "show:paste": "tsx --env-file=.env scripts/show-paste.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

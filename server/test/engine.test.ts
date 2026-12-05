@@ -95,6 +95,7 @@ function fakeLlm(): EngineLlm & { calls: string[] } {
           rationale: "월 구독을 연 구독으로 바꿈",
           confidence: 0.9,
           evidence: [{ side: "B", messageSeq: 0, quote: "연 구독 29,000원으로 바꾸자" }],
+          claimUpdates: [{ kind: "CHANGED", fromClaim: "A1", toClaim: "B1", confidence: 0.9 }],
         };
       } else {
         data = { title: "앱 개발", summary: "가격 정책이 바뀌었다." };

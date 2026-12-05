@@ -315,6 +315,8 @@ model Claim {
   /// 원문을 그대로 옮기지 않고 한 문장으로 정리한 내용.
   statement         String
   status            ClaimStatus @default(ACTIVE)
+  /// SUPERSEDED·RESOLVED일 때 이 기록을 바꾸거나 푼 기록 id (외래 키 없음: 분석 결과를 통째로 바꿀 때 순서 문제를 피함).
+  statusById        String?
   /// 무엇에 관한 주장인지 (가장 가까운 개념).
   subjectConceptId  String?
   /// multilingual-e5-small 임베딩 (384차원).

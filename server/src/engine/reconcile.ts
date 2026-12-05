@@ -54,6 +54,14 @@ export function reconcile(
       if (changedBefore) r = weaken(r, "이전 결정이 그 사이에 이미 바뀜");
     }
     out.push(r);
+
+    // 관계 유형과 별개로 기록 단위 변화를 반영한다. 먼저 일어난 변화가 이긴다.
+    for (const u of r.claimUpdates ?? []) {
+      if (u.confidence < opts.minClaimLevelConfidence) continue;
+      if (claimStatus[u.fromClaim]?.status !== "ACTIVE") continue;
+      const status: ClaimStatus = u.kind === "ANSWERED" || u.kind === "DONE" ? "RESOLVED" : "SUPERSEDED";
+      claimStatus[u.fromClaim] = { status, by: u.toClaim };
+    }
   }
 
   out.sort((x, y) => order.get(x.from)! - order.get(y.from)! || order.get(x.to)! - order.get(y.to)!);

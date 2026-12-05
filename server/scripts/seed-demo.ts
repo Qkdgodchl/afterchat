@@ -12,8 +12,10 @@ import { closeDb, getDb } from "../src/db.js";
 import { loadDemoConversations } from "../src/demo/fixtures.js";
 import { analyze } from "../src/engine/index.js";
 import { createLlm, pipelineVersion } from "../src/llm/index.js";
+import { GraphIndex } from "../src/views/graph.js";
+import { decideProposal, proposeWikiUpdates } from "../src/wiki/store.js";
 import { hashToken, newToken } from "../src/mcp/auth.js";
-import { loadEngineInput, saveAnalysis } from "../src/store/analysis.js";
+import { loadEngineInput, loadGraph, saveAnalysis } from "../src/store/analysis.js";
 
 export const DEMO_WORKSPACE_ID = "00000000-0000-4000-8000-00000000de00";
 const DEMO_EMAIL = "demo@afterchat.local";
@@ -61,6 +63,14 @@ async function main() {
   console.log(`분석: LLM 호출 ${result.stats.llmCalls}회 (캐시 ${result.stats.cachedCalls}), 관계 ${result.relations.length}, 흐름 ${result.flows.length}`);
   await saveAnalysis(db, DEMO_WORKSPACE_ID, idMap, result, pipelineVersion(config));
   console.log("분석 결과 저장 완료");
+
+  // 위키: 흐름마다 제안을 만들고 데모 사용자가 모두 승인한 상태로 둔다 (심사위원은 get_page로 바로 본다)
+  const ix = new GraphIndex(await loadGraph(db, DEMO_WORKSPACE_ID));
+  const { created } = await proposeWikiUpdates(db, DEMO_WORKSPACE_ID, ix);
+  const pending = await db.proposal.findMany({ where: { workspaceId: DEMO_WORKSPACE_ID, status: "PENDING" }, orderBy: { createdAt: "asc" } });
+  for (const p of pending) await decideProposal(db, DEMO_WORKSPACE_ID, user.id, { proposalId: p.id, decision: "accept" });
+  const pages = await db.wikiPage.findMany({ where: { workspaceId: DEMO_WORKSPACE_ID }, select: { title: true, currentVersion: true } });
+  console.log(`위키: 새 제안 ${created}, 승인 ${pending.length}, 문서 ${pages.map((p) => `${p.title}(v${p.currentVersion})`).join(", ")}`);
 
   const existing = await db.connection.findFirst({ where: { workspaceId: DEMO_WORKSPACE_ID, name: CONNECTION_NAME, revokedAt: null } });
   if (existing && !rotate) {

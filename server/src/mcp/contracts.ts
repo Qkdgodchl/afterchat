@@ -212,6 +212,9 @@ export const AnalyzePastedChatsOutput = z.object({
   open: z.array(ClaimRefSchema).describe("아직 열린 질문과 할 일"),
   resolved: z.array(z.object({ claim: ClaimRefSchema, resolvedBy: ClaimRefSchema })),
   notes: z.array(z.string()).describe("잘린 대화, 읽지 못한 줄 같은 안내"),
+  wikiDrafts: z
+    .array(z.object({ title: z.string(), content: z.string().describe("마크다운") }))
+    .describe("흐름마다 위키 문서 초안. 보관함에 쌓아 쓰면 이 초안이 승인 대기 제안으로 올라온다"),
 });
 
 // ───────────── 활용 ─────────────

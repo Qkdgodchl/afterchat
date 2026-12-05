@@ -21,15 +21,17 @@
 
 | 도구 | 상태 | 비고 |
 |---|---|---|
-| `analyze_pasted_chats` | ✅ | 카카오톡·JSON·일반 텍스트. 단톡방 3개 대화 첫 분석 약 27초, 같은 입력 재요청은 캐시로 1초 |
+| `analyze_pasted_chats` | ✅ | 카카오톡·JSON·일반 텍스트. 흐름마다 위키 초안(`wikiDrafts`)도 돌려준다. 단톡방 8일치(대화 8개) 첫 분석 약 25초 (추출 10 · 개념 묶기 5 · 판정 6 · 흐름 이름 5), 같은 입력 재요청은 캐시로 1초. 측정: `npm run time:paste -- <파일>` |
 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads` | ✅ | LLM 없음 (저장된 분석 결과만 읽음) |
 | `find_related`, `ask_wiki` | ✅ | 후보 찾기는 글자 겹침, 모순 판단·답변 문장만 LLM (캐시) |
 | `capture_conversation`, `analyze_conversations`, `forget_conversation` | ✅ | 개인 연결용. 분석은 뒤에서 작업(jobs)으로 돌고 `get_analysis_status`로 확인. 읽기 전용 보관함에서는 `READ_ONLY_MESSAGE`로 거절. 확인: `npm run check:write` |
-| `list_proposals`, `decide_proposal`, `get_page` | ⏳ | 위키 (자르는 순서 2번째) |
+| `list_proposals`, `decide_proposal`, `get_page` | ✅ | 위키. 흐름 하나 = 문서 하나. 본문(유효한 결정·바뀐 이력·안 풀린 것·해결·모순·관련 대화)은 분석 결과로 코드가 만들고 문장마다 인용 [n], 개요는 흐름 요약(캐시). 분석이 끝나면 새 문서/갱신 제안이 올라오고 승인해야 반영. 데모 보관함은 4개 문서를 승인해 둠. `get_page`는 제목 일부나 주제어("가격")로도 찾는다 |
 
 - 엔드포인트: `POST /mcp` (Streamable HTTP, 상태 없음). 인증은 `Authorization: Bearer <토큰>` 또는 `x-api-key`.
 - 시연 시나리오 확인: `npm run scenario -- --repeat=3` (기본 `http://localhost:3000/mcp`, `--url=`로 배포 주소). 시나리오 전체를 MCP 클라이언트로 부르고 응답이 회차마다 같은지 비교합니다.
-- 즉석 분석은 하루 LLM 사용액이 `LLM_DAILY_BUDGET_USD`(기본 5달러)를 넘으면 멈추고 안내 문구를 돌려줍니다. 캐시에 있는 입력은 계속 됩니다.
+- 다시 분석해도 기록·흐름 id는 유지된다 (기록 = 대화+순번+유형+문장, 흐름 = 가장 이른 대화에서 만든 고정 id). 그래서 승인된 문서의 인용이 끊기지 않고, 문장이 바뀐 기록만 인용에서 빠진다.
+- 관계 판정은 대화 쌍마다 관계 유형 하나와 함께 **기록 단위 변화**(`claimUpdates`: 결정 변경, 질문 해결, 할 일 완료, 같은 질문 반복)를 따로 돌려준다. 관계가 "이어감"이어도 그 안에서 끝난 할 일·풀린 질문이 열린 목록에서 빠진다.
+- 즉석 분석은 하루 LLM 사용액이 `LLM_DAILY_BUDGET_USD`(기본 5달러)를 넘으면 멈추고 안내 문구를 돌려줍니다. 캐시에 있는 입력은 계속 됩니다. 개발 중 평가·측정도 같은 합계에 잡히므로, 평가를 여러 번 돌린 날은 `LLM_DAILY_BUDGET_USD=7 npm run eval`처럼 그 실행에만 올립니다.
 
 ## 공통 값
 

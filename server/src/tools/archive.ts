@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { storeConversation } from "../capture/store.js";
 import type { AnalysisRunner } from "../jobs/analysis.js";
 import type { Caller } from "../mcp/auth.js";
+import { pagesCiting } from "../wiki/store.js";
 import type { z } from "zod";
 import type * as C from "../mcp/contracts.js";
 
@@ -64,9 +65,10 @@ export async function forgetConversation(
     db.claim.count({ where: { conversationId: conv.id } }),
     db.conversationRelation.count({ where: { OR: [{ fromConversationId: conv.id }, { toConversationId: conv.id }] } }),
   ]);
+  const affectedPages = await pagesCiting(db, conv.id);
   await db.conversation.delete({ where: { id: conv.id } });
   await runner.schedule(caller.workspaceId);
-  return { deleted: true, removedClaims, removedRelations, affectedPages: [] };
+  return { deleted: true, removedClaims, removedRelations, affectedPages };
 }
 
 function firstLine(text: string): string {

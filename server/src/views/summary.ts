@@ -2,18 +2,26 @@ import { bigrams, jaccard, type ClaimRef, type GraphIndex } from "./graph.js";
 
 /** 지금 유효한 결정과, 그 결정이 대체한 이전 결정들 (오래된 순) */
 export function decisions(ix: GraphIndex, limit = 30): { current: ClaimRef; history: ClaimRef[] }[] {
-  const supersededBy = new Map<string, string>(); // 새 결정 → 바로 이전 결정
-  for (const [id, s] of Object.entries(ix.g.claimStatus)) if (s.status === "SUPERSEDED" && s.by) supersededBy.set(s.by, id);
+  // 새 결정 → 그 결정이 바로 대체한 이전 결정들 (하나가 여러 개를 대체할 수 있다)
+  const replaced = new Map<string, string[]>();
+  for (const [id, s] of Object.entries(ix.g.claimStatus)) {
+    if (s.status === "SUPERSEDED" && s.by && ix.claim.get(id)?.type === "DECISION") replaced.set(s.by, [...(replaced.get(s.by) ?? []), id]);
+  }
 
   const active = [...ix.claim.values()].filter((c) => c.type === "DECISION" && ix.status(c.id) === "ACTIVE");
   const out = active.map((c) => {
-    const history: ClaimRef[] = [];
-    let prev = supersededBy.get(c.id);
-    while (prev && history.length < 10) {
-      const ref = ix.claimRef(prev);
-      if (ref) history.unshift(ref);
-      prev = supersededBy.get(prev);
+    const seen = new Set<string>();
+    const queue = [...(replaced.get(c.id) ?? [])];
+    while (queue.length && seen.size < 10) {
+      const id = queue.shift()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(...(replaced.get(id) ?? []));
     }
+    const history = [...seen]
+      .sort((a, b) => ix.byTime(ix.claim.get(a)!.conversationId, ix.claim.get(b)!.conversationId) || a.localeCompare(b))
+      .map((id) => ix.claimRef(id))
+      .filter((r): r is ClaimRef => !!r);
     return { current: ix.claimRef(c.id)!, history };
   });
   // 바뀐 이력이 있는 결정을 먼저, 그다음 최근 것부터

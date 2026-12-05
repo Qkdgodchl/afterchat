@@ -17,6 +17,7 @@ import { analysisSummary, conversationMap } from "../views/map.js";
 import { findRelated } from "../views/related.js";
 import { openThreads, resolved } from "../views/summary.js";
 import { traceTopic } from "../views/trace.js";
+import { decideProposal, getPage, listProposals, WikiError } from "../wiki/store.js";
 import { authenticate, tokenFrom, type Caller } from "./auth.js";
 import * as C from "./contracts.js";
 
@@ -44,6 +45,13 @@ const DESCRIPTIONS = {
     "지금 나눈 대화를 사용자의 보관함에 저장할 때 쓴다. 대화가 일단락되면 부른다. 역할(user/assistant)과 내용을 원문 그대로 넣는다. " +
     "저장 뒤 관계 분석이 뒤에서 예약되며, 결과는 get_analysis_status로 확인한다.",
   analyze_conversations: "보관된 대화 중 아직 분석하지 않은 대화를 분석하도록 예약할 때 쓴다. 분석은 뒤에서 돌고 jobId로 진행을 볼 수 있다.",
+  list_proposals:
+    "위키에 반영되기를 기다리는 제안(새 문서, 문서 갱신)을 볼 때 쓴다. 분석으로 흐름이 생기거나 바뀌면 제안이 올라오고, 사용자가 승인해야 문서가 된다. 초안 본문과 근거를 함께 돌려준다.",
+  decide_proposal:
+    "사용자가 위키 제안을 승인하거나 거절하겠다고 말할 때만 쓴다. 승인하면 문서가 만들어지거나 새 버전이 된다. 고쳐서 승인하려면 edits에 제목·본문을 넣는다.",
+  get_page:
+    "승인된 위키 문서를 볼 때 쓴다. 문서는 흐름(프로젝트) 하나를 정리한 것으로, 지금 유효한 결정과 바뀐 이력, 안 풀린 것, 해결된 것이 원문 인용 [n]과 함께 들어 있다. " +
+    "title에 흐름 이름(get_conversation_map의 흐름 제목)이나 주제어를 넣는다. 사용자가 '정리된 문서', '위키', '요약본'을 원할 때 쓴다.",
   forget_conversation:
     "사용자가 특정 대화를 보관함에서 지워 달라고 할 때만 쓴다. 그 대화에서 나온 기록·관계·근거도 함께 지워지며 되돌릴 수 없다.",
 } as const;
@@ -99,6 +107,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
           if (error instanceof BudgetExceededError) {
             return fail("오늘 새로 분석할 수 있는 양을 다 썼습니다. 이미 분석한 대화는 그대로 볼 수 있고, 새 대화 분석은 내일 다시 할 수 있습니다.");
           }
+          if (error instanceof WikiError) return fail(error.message);
           if (error instanceof ImportFormatError) return fail(`대화를 읽지 못했습니다: ${error.message}`);
           if (error instanceof LlmError && error.reason === "refusal") return fail("이 내용은 분석할 수 없습니다.");
           console.error(`[${name}]`, error);
@@ -146,6 +155,14 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
     const ix = await graphOf(deps.db, caller);
     return { open: openThreads(ix, args.types, args.flowId), recentlyResolved: resolved(ix).slice(0, 10) };
   });
+
+  tool("list_proposals", C.ListProposalsInput, C.ListProposalsOutput, async (args) =>
+    listProposals(deps.db, await graphOf(deps.db, caller), caller.workspaceId, args),
+  );
+  tool("decide_proposal", C.DecideProposalInput, C.DecideProposalOutput, (args) =>
+    decideProposal(deps.db, caller.workspaceId, caller.userId, args),
+  );
+  tool("get_page", C.GetPageInput, C.GetPageOutput, async (args) => getPage(deps.db, await graphOf(deps.db, caller), caller.workspaceId, args));
 
   tool("capture_conversation", C.CaptureConversationInput, C.CaptureConversationOutput, (args) =>
     captureConversation(deps.db, deps.runner, caller, args),

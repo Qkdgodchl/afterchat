@@ -13,6 +13,8 @@ export type { EngineLlm } from "./llm.js";
 
 export interface AnalyzeOptions {
   concurrency?: number;
+  /** 관계 판정 동시 호출 수 (기본: concurrency). 판정은 입력이 짧아 더 많이 동시에 보내도 된다 */
+  judgeConcurrency?: number;
   candidates?: CandidateOptions;
   /** 이 확신도 미만의 관계는 버린다 */
   minConfidence?: number;
@@ -49,7 +51,7 @@ export async function analyze(input: EngineConversation[], llmBase: EngineLlm, o
   const order = new Map(conversations.map((c, i) => [c.id, i]));
 
   done = 0;
-  const judged = await mapLimit(candidates, concurrency, async (cand) => {
+  const judged = await mapLimit(candidates, opts.judgeConcurrency ?? concurrency, async (cand) => {
     const [first, second] = order.get(cand.a)! <= order.get(cand.b)! ? [cand.a, cand.b] : [cand.b, cand.a];
     const rel = await judgePair(llm, {
       a: byId.get(first)!,

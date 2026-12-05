@@ -62,6 +62,20 @@ export interface Candidate {
   shared: string[];
 }
 
+/**
+ * 두 대화 사이 관계와 별개로, A의 기록 하나가 B에서 어떻게 됐는지.
+ *   CHANGED  A의 결정을 B가 바꿈 → SUPERSEDED
+ *   ANSWERED A의 질문에 B가 답을 정함 → RESOLVED
+ *   DONE     A의 할 일을 B에서 끝냈거나 필요 없어짐 → RESOLVED
+ *   REPEATED A의 질문·할 일이 B에서도 열린 채 다시 나옴 → 이전 것은 SUPERSEDED (최신 것 하나만 열린 항목으로 남김)
+ */
+export interface ClaimUpdate {
+  kind: "CHANGED" | "ANSWERED" | "DONE" | "REPEATED";
+  fromClaim: string;
+  toClaim: string | null;
+  confidence: number;
+}
+
 export interface Relation {
   /** 이전 대화 */
   from: string;
@@ -73,6 +87,8 @@ export interface Relation {
   rationale: string;
   confidence: number;
   evidence: Evidence[];
+  /** 기록 단위 변화. 관계 유형이 CONTINUES여도 그 안에서 질문이 풀리거나 할 일이 끝날 수 있다 */
+  claimUpdates?: ClaimUpdate[];
 }
 
 export interface Flow {

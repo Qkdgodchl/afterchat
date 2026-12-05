@@ -28,6 +28,7 @@ async function main() {
     ["4. 안 풀린 질문", "list_open_threads", { types: ["QUESTION"] }],
     ["5. 새 계획과 과거 결정", "find_related", { text: "독서 앱을 안드로이드부터 출시하려고 하는데 괜찮을까?", limit: 3 }],
     ["6. 근거 답변", "ask_wiki", { question: "독서 앱 결제는 어떻게 하기로 했지?" }],
+    ["7. 위키 문서", "get_page", { title: "책갈피 독서 앱" }],
   ];
 
   const hashes: string[][] = [];
@@ -69,6 +70,7 @@ function summarize(name: string, b: any): string {
         `열린 질문: ${b.open.filter((c: any) => c.type === "QUESTION").map((c: any) => c.statement).join(" | ")}`,
         `해결: ${b.resolved.map((r: any) => `${r.claim.statement} ⇒ ${r.resolvedBy.statement}`).join(" | ") || "없음"}`,
         `모순: ${b.conflicts.length}건, 안내: ${b.notes.join(" ") || "없음"}`,
+        `위키 초안: ${b.wikiDrafts.map((d: any) => `"${d.title}" ${d.content.split("\n").length}줄`).join(", ")}`,
       ].join("\n");
     case "get_analysis_status":
       return JSON.stringify(b);
@@ -80,6 +82,8 @@ function summarize(name: string, b: any): string {
       return [...b.open.map((c: any) => `- ${claim(c)}`), `최근 해결 ${b.recentlyResolved.length}건`].join("\n");
     case "find_related":
       return [...b.related.map((r: any) => `- ${r.conversation.title}: ${r.why}`), ...b.conflicts.map((c: any) => `⚠ ${claim(c.claim)}: ${c.explanation}`)].join("\n");
+    case "get_page":
+      return `${b.title} v${b.version}, 인용 ${b.citations.length}개\n${b.content.split("\n").slice(0, 8).join("\n")}\n…`;
     case "ask_wiki":
       return `${b.answer}\n근거 ${b.citations.length}개, confident=${b.confident}`;
   }

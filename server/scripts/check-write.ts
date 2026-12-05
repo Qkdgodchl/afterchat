@@ -80,10 +80,22 @@ async function main() {
     const tr = await call(c, "trace_topic", { topic: "텃밭에 심을 작물" });
     check("결정 변경 추적", !!tr.body.current, `현재: ${tr.body.current?.statement ?? "없음"}`);
 
+    const props = await call(c, "list_proposals");
+    const prop = props.body?.proposals?.[0];
+    check("위키 새 문서 제안", props.body?.proposals?.length === 1 && prop.kind === "CREATE_PAGE", `"${prop?.title}" — ${prop?.rationale}`);
+    const acc = await call(c, "decide_proposal", { proposalId: prop.id, decision: "accept" });
+    check("제안 승인 → 문서 v1", acc.body?.status === "ACCEPTED" && acc.body.pageVersion === 1);
+    const page = await call(c, "get_page", { title: "텃밭" });
+    check("문서 보기 (제목 일부로)", !!page.body?.content?.includes("## 지금 유효한 결정"), `인용 ${page.body?.citations?.length}개`);
+    const again = await call(c, "decide_proposal", { proposalId: prop.id, decision: "reject" });
+    check("이미 처리한 제안은 그대로", again.body?.status === "ACCEPTED");
+
     const f = await call(c, "forget_conversation", { conversationId: b.body.conversationId });
-    check("대화 지우기", f.body?.deleted === true, `기록 ${f.body?.removedClaims}개, 관계 ${f.body?.removedRelations}개 함께 삭제`);
+    check("대화 지우기", f.body?.deleted === true, `기록 ${f.body?.removedClaims}개, 관계 ${f.body?.removedRelations}개 함께 삭제, 영향받는 문서 ${f.body?.affectedPages?.length}개`);
     st = await waitDone(c);
     const map2 = await call(c, "get_conversation_map");
+    const after = await call(c, "list_proposals", { status: "PENDING" });
+    check("흐름이 사라져 갱신 제안은 없음 (대화 1개는 흐름이 아님)", after.body?.proposals?.length === 0, `대기 제안 ${after.body?.proposals?.length}개`);
     check("지운 뒤 다시 분석", st.conversations.total === 1 && map2.body.relations.length === 0, `대화 ${st.conversations.total}개, 관계 ${map2.body.relations.length}개`);
     await c.close();
 
@@ -93,6 +105,10 @@ async function main() {
     check("데모 보관함 쓰기 거절", !!r.err && r.err.includes("읽기만"), r.err ?? "");
     const r2 = await call(d, "forget_conversation", { conversationId: "x" });
     check("데모 보관함 삭제 거절", !!r2.err);
+    const r3 = await call(d, "decide_proposal", { proposalId: "x", decision: "accept" });
+    check("데모 보관함 승인 거절", !!r3.err);
+    const dp = await call(d, "get_page", { title: "가격" });
+    check("데모 위키 보기", !!dp.body?.title, `"${dp.body?.title ?? dp.err}" v${dp.body?.version}`);
     await d.close();
   } finally {
     await db.workspace.delete({ where: { id: ws.id } });

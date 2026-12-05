@@ -2,7 +2,9 @@ import type { PrismaClient } from "@prisma/client";
 import { analyze } from "../engine/index.js";
 import type { EngineLlm } from "../engine/llm.js";
 import type { EngineResult } from "../engine/types.js";
-import { loadEngineInput, saveAnalysis } from "../store/analysis.js";
+import { loadEngineInput, loadGraph, saveAnalysis } from "../store/analysis.js";
+import { GraphIndex } from "../views/graph.js";
+import { proposeWikiUpdates } from "../wiki/store.js";
 
 export interface AnalysisRunnerDeps {
   db: PrismaClient;
@@ -81,6 +83,8 @@ export class AnalysisRunner {
       const result = await analyze(conversations, llm);
       await saveAnalysis(db, workspaceId, idMap, result, pipelineVersion);
     }
+    // 바뀐 흐름은 위키 제안으로 올린다 (승인해야 문서에 반영)
+    await proposeWikiUpdates(db, workspaceId, new GraphIndex(await loadGraph(db, workspaceId)));
     this.deps.onAnalyzed?.(workspaceId);
   }
 }

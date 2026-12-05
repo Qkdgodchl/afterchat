@@ -11,6 +11,7 @@ export function newToken(): string {
 
 export interface Caller {
   connectionId: string;
+  userId: string;
   workspaceId: string;
   readOnly: boolean;
   /** 꺼져 있으면 capture_conversation이 저장하지 않는다 */
@@ -32,5 +33,5 @@ export async function authenticate(db: PrismaClient, token: string): Promise<Cal
   });
   if (!conn || conn.revokedAt) return null;
   void db.connection.update({ where: { id: conn.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
-  return { connectionId: conn.id, workspaceId: conn.workspaceId, readOnly: conn.workspace.readOnly, autoCapture: conn.autoCapture };
+  return { connectionId: conn.id, userId: conn.userId, workspaceId: conn.workspaceId, readOnly: conn.workspace.readOnly, autoCapture: conn.autoCapture };
 }

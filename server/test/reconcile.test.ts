@@ -40,4 +40,20 @@ describe("시간순 맞추기", () => {
     expect(relations.map((r) => r.type)).toEqual(["CONTRADICTS", "SAME_PROJECT"]);
     expect(relations[1]!.fromClaim).toBeNull();
   });
+
+  it("관계 유형이 이어감이어도 기록 단위 변화(할 일 완료·같은 질문 반복)는 반영한다", () => {
+    const r = rel("a", "b", "CONTINUES", null, null);
+    r.claimUpdates = [
+      { kind: "DONE", fromClaim: "a#1", toClaim: "b#1", confidence: 0.9 },
+      { kind: "REPEATED", fromClaim: "a#2", toClaim: "b#2", confidence: 0.8 },
+      { kind: "ANSWERED", fromClaim: "a#3", toClaim: "b#3", confidence: 0.5 },
+    ];
+    const later = rel("a", "c", "CONTINUES", null, null);
+    later.claimUpdates = [{ kind: "DONE", fromClaim: "a#1", toClaim: "c#1", confidence: 0.9 }];
+    const { relations, claimStatus } = reconcile([later, r], ["a#1", "a#2", "a#3", "b#1", "b#2", "b#3", "c#1"], order);
+    expect(relations.map((x) => x.type)).toEqual(["CONTINUES", "CONTINUES"]);
+    expect(claimStatus["a#1"]).toEqual({ status: "RESOLVED", by: "b#1" }); // 먼저 일어난 변화
+    expect(claimStatus["a#2"]).toEqual({ status: "SUPERSEDED", by: "b#2" });
+    expect(claimStatus["a#3"]).toEqual({ status: "ACTIVE", by: null }); // 확신 낮음
+  });
 });

@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
+import { createHash, randomUUID } from "node:crypto";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import type { EngineConversation, EngineResult, Extraction } from "../engine/types.js";
 import { normalizeLabel } from "../engine/text.js";
 import type { Graph, GraphConversation } from "../views/graph.js";
@@ -33,9 +33,18 @@ export async function loadEngineInput(db: PrismaClient, workspaceId: string) {
   return { conversations, idMap };
 }
 
+/** 같은 재료면 같은 id (UUID 모양). 다시 분석해도 기록·흐름 id가 유지되어 위키 인용이 끊기지 않는다. */
+export function stableId(...parts: string[]): string {
+  const h = createHash("sha256").update(parts.join("\u0000")).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 /**
- * 분석 결과로 작업 공간의 파생 데이터(개념·기록·관계·흐름)를 통째로 바꾼다.
- * 결과가 결정적이므로 부분 갱신 대신 교체해도 같은 상태가 된다.
+ * 분석 결과로 작업 공간의 파생 데이터(개념·기록·관계·흐름)를 바꾼다.
+ * 관계·후보·개념은 통째로 교체하고, 기록과 흐름은 같은 id면 고쳐 쓰고 없어진 것만 지운다
+ * (위키 문서의 인용과 흐름 연결이 다시 분석해도 살아 있도록).
+ *   기록 id = 대화 + 순번 + 유형 + 문장. 문장이 바뀌면 다른 기록으로 보고, 그 기록을 인용한 문서는 다시 확인 대상이 된다.
+ *   흐름 id = 흐름에서 가장 이른 대화. 새 대화가 붙어도 같은 흐름으로 남는다.
  */
 export async function saveAnalysis(
   db: PrismaClient,
@@ -68,7 +77,14 @@ export async function saveAnalysis(
     for (const c of e.concepts) if (!concepts.has(c.key)) concepts.set(c.key, { id: randomUUID(), label: c.label, type: c.type });
   }
   const claimId = new Map<string, string>();
-  for (const e of result.extractions) for (const c of e.claims) claimId.set(c.id, randomUUID());
+  for (const e of result.extractions) {
+    for (const c of e.claims) claimId.set(c.id, stableId(workspaceId, "claim", dbConv(c.conversationId), c.id.slice(c.id.lastIndexOf("#") + 1), c.type, c.statement));
+  }
+  const convRank = new Map([...idMap.keys()].map((k, i) => [k, i])); // idMap은 시작 시각 순
+  const flowIds = result.flows.map((f) => {
+    const first = [...f.conversationIds].sort((a, b) => (convRank.get(a) ?? 0) - (convRank.get(b) ?? 0) || a.localeCompare(b))[0]!;
+    return stableId(workspaceId, "flow", dbConv(first));
+  });
 
   const subjectOf = (e: Extraction, subject: string) => {
     const k = normalizeLabel(subject);
@@ -77,10 +93,11 @@ export async function saveAnalysis(
 
   await db.$transaction(
     async (tx) => {
-      await tx.flow.deleteMany({ where: { workspaceId } });
+      await tx.flow.deleteMany({ where: { workspaceId, id: { notIn: flowIds } } });
       await tx.conversationRelation.deleteMany({ where: { workspaceId } });
       await tx.linkCandidate.deleteMany({ where: { workspaceId } });
-      await tx.claim.deleteMany({ where: { workspaceId } });
+      await tx.claim.deleteMany({ where: { workspaceId, id: { notIn: [...claimId.values()] } } });
+      await tx.claimSource.deleteMany({ where: { claim: { workspaceId } } });
       await tx.conceptMention.deleteMany({ where: { conversation: { workspaceId } } });
       await tx.concept.deleteMany({ where: { workspaceId } });
 
@@ -101,14 +118,29 @@ export async function saveAnalysis(
       }
 
       const allClaims = result.extractions.flatMap((e) => e.claims.map((c) => ({ e, c })));
+      const existing = new Set(
+        (await tx.claim.findMany({ where: { workspaceId }, select: { id: true } })).map((x) => x.id),
+      );
+      const kept = allClaims.filter(({ c }) => existing.has(claimId.get(c.id)!));
+      if (kept.length) {
+        const rows = kept.map(({ e, c }) => {
+          const st = result.claimStatus[c.id];
+          return Prisma.sql`(${claimId.get(c.id)!}, ${st?.status ?? "ACTIVE"}, ${st?.by ? (claimId.get(st.by) ?? null) : null}, ${subjectOf(e, c.subject)}, ${pipelineVersion})`;
+        });
+        await tx.$executeRaw`
+          UPDATE "claims" AS c SET "status" = v.status::"ClaimStatus", "statusById" = v.by, "subjectConceptId" = v.subj, "pipelineVersion" = v.pv
+          FROM (VALUES ${Prisma.join(rows)}) AS v(id, status, by, subj, pv)
+          WHERE c.id = v.id`;
+      }
       await tx.claim.createMany({
-        data: allClaims.map(({ e, c }) => ({
+        data: allClaims.filter(({ c }) => !existing.has(claimId.get(c.id)!)).map(({ e, c }) => ({
           id: claimId.get(c.id)!,
           workspaceId,
           conversationId: dbConv(c.conversationId),
           type: c.type,
           statement: c.statement,
           status: result.claimStatus[c.id]?.status ?? "ACTIVE",
+          statusById: result.claimStatus[c.id]?.by ? (claimId.get(result.claimStatus[c.id]!.by!) ?? null) : null,
           subjectConceptId: subjectOf(e, c.subject),
           pipelineVersion,
         })),
@@ -155,17 +187,14 @@ export async function saveAnalysis(
         ),
       });
 
-      for (const f of result.flows) {
-        await tx.flow.create({
-          data: {
-            workspaceId,
-            title: f.title,
-            summary: f.summary,
-            pipelineVersion,
-            members: { create: f.conversationIds.map((id) => ({ conversationId: dbConv(id) })) },
-          },
-        });
+      await tx.flowMember.deleteMany({ where: { flow: { workspaceId } } });
+      for (const [i, f] of result.flows.entries()) {
+        const data = { title: f.title, summary: f.summary, pipelineVersion };
+        await tx.flow.upsert({ where: { id: flowIds[i]! }, create: { id: flowIds[i]!, workspaceId, ...data }, update: data });
       }
+      await tx.flowMember.createMany({
+        data: result.flows.flatMap((f, i) => f.conversationIds.map((id) => ({ flowId: flowIds[i]!, conversationId: dbConv(id) }))),
+      });
     },
     { timeout: 60_000, maxWait: 15_000 },
   );
@@ -219,12 +248,7 @@ export async function loadGraph(db: PrismaClient, workspaceId: string): Promise<
   }));
 
   const claimStatus: Graph["claimStatus"] = {};
-  for (const x of claims) claimStatus[x.id] = { status: x.status, by: null };
-  for (const r of relations) {
-    if (r.fromClaimId && r.toClaimId && (r.type === "SUPERSEDES" || r.type === "RESOLVES")) {
-      claimStatus[r.fromClaimId] = { status: claimStatus[r.fromClaimId]?.status ?? "ACTIVE", by: r.toClaimId };
-    }
-  }
+  for (const x of claims) claimStatus[x.id] = { status: x.status, by: x.statusById };
 
   return {
     conversations,
