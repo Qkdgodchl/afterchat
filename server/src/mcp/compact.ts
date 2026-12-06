@@ -25,7 +25,7 @@ interface Plan {
 
 const PLANS: Record<string, Plan> = {
   analyze_pasted_chats: {
-    order: ["notes", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "wikiDrafts", "conversations", "relations"],
+    order: ["answer", "notes", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "wikiDrafts", "conversations", "relations"],
     // 해결된 항목은 위키 초안의 "해결된 것"에도 있으므로 초안보다 먼저 덜어 낸다.
     trim: ["relations", "conversations", "resolved", "wikiDrafts", "open", "decisions"],
     drop: ["stored"],

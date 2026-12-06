@@ -97,6 +97,17 @@ function escapeRegExp(s: string) {
 }
 
 export function parseKakaoExport(text: string, options: KakaoParseOptions = {}): ParsedConversation[] {
+  return parseKakaoExportWithNames(text, options).conversations;
+}
+
+/**
+ * 가명 표까지 함께 돌려준다. 표는 저장하거나 외부로 보내지 않고,
+ * 즉석 분석 결과를 사용자에게 돌려줄 때 이름을 되돌리는 데만 쓴다.
+ */
+export function parseKakaoExportWithNames(
+  text: string,
+  options: KakaoParseOptions = {},
+): { conversations: ParsedConversation[]; aliases: Map<string, string> } {
   const { title, lines } = readLines(text);
   if (lines.length === 0) throw new ImportFormatError("카카오톡 대화 내보내기(txt) 형식이 아니거나 메시지가 없습니다.");
 
@@ -141,5 +152,5 @@ export function parseKakaoExport(text: string, options: KakaoParseOptions = {}):
     });
     if (conversation) out.push(conversation);
   }
-  return out;
+  return { conversations: out, aliases };
 }

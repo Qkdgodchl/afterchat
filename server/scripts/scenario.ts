@@ -21,7 +21,10 @@ async function main() {
   const token = process.env.AFTERCHAT_TOKEN ?? (await readFile(join(here, "..", ".demo-token"), "utf8")).trim();
   const paste = await readFile(join(here, "..", "..", "fixtures", "paste", "team-chat.txt"), "utf8");
 
+  const trip = await readFile(join(here, "..", "..", "fixtures", "paste", "club-trip.txt"), "utf8");
+
   const steps: [string, string, Record<string, unknown>][] = [
+    ["0. 기억 찾기", "analyze_pasted_chats", { text: trip, question: "회비 얼마로 하기로 했지?" }],
     ["1. 단톡방 붙여 넣기", "analyze_pasted_chats", { text: paste }],
     ["2. 전체 현황", "get_analysis_status", {}],
     ["2. 관계도", "get_conversation_map", {}],
@@ -71,6 +74,7 @@ function summarize(name: string, b: any): string {
   switch (name) {
     case "analyze_pasted_chats":
       return [
+        ...(b.answer ? [`답: ${b.answer.answer} (confident=${b.answer.confident})`, ...b.answer.citations.map((c: any) => `  [${c.index}] ${c.role}: ${c.quote}`)] : []),
         `대화 ${b.conversations.length}개: ${b.conversations.map((c: any) => `${c.title}[${c.participants.join("/")}]`).join(", ")}`,
         `관계: ${b.relations.map((r: any) => `${r.from.title}→${r.to.title} ${r.type}`).join(" | ")}`,
         `바뀐 결정: ${b.decisions.filter((d: any) => d.history.length).map((d: any) => `${d.history.map((h: any) => h.statement).join(" → ")} → ${d.current.statement}`).join(" | ") || "없음"}`,

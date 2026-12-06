@@ -33,7 +33,8 @@ export interface McpDeps {
 /** 도구 설명. 에이전트가 이 글을 보고 도구를 고르므로 언제 쓰는지를 분명히 적는다. */
 const DESCRIPTIONS = {
   analyze_pasted_chats:
-    "사용자가 대화 원문(카카오톡 대화 내보내기, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣고 정리·분석을 요청할 때 쓴다. " +
+    "사용자가 대화 원문(카카오톡 대화 내보내기, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣거나 파일로 첨부하고, 정리를 요청하거나 그 대화에 대해 물을 때 쓴다 (예: '회비 얼마로 하기로 했지?'). " +
+    "사용자의 질문은 question에 넣는다. 그러면 answer에 원문 근거와 함께 답하고, 그 결정이 나중에 바뀌었는지와 아직 안 정해진 것도 알려 준다. " +
     "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순을 돌려준다. 원문은 저장하지 않으며, 분석 결과(요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 30일 동안 캐시에 남았다가 지워진다. " +
     "사용자가 붙여 넣은 텍스트를 text에 그대로 넣는다. 여러 대화는 '---' 줄로 나뉜다.",
   get_analysis_status: "보관함 전체 현황(대화 수, 흐름 수, 관계 유형별 수, 기록 유형별 수, 열린 질문 수)을 볼 때 쓴다.",
@@ -63,7 +64,7 @@ const DESCRIPTIONS = {
 export const SERVER_INSTRUCTIONS = [
   "Afterchat은 AI 대화와 카카오톡 대화에서 결정, 바뀐 결정, 안 풀린 질문, 대화 사이의 관계를 찾아 근거와 함께 보여 주고, 사용자가 승인한 것만 위키 문서로 남긴다.",
   "데이터 처리:",
-  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석한다. 분석 결과(요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
+  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석하고, 결과를 돌려줄 때만 원래 이름으로 되돌린다 (이름 표는 저장하지 않는다). 분석 결과(가명 상태의 요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
   "- 보관한 대화(capture_conversation): 사용자가 저장을 요청한 대화만 보관하며, 사용자가 forget_conversation으로 지울 때까지 남는다. 지우면 그 대화에서 나온 기록, 관계, 위키 근거도 함께 지워진다.",
   "- 저장 위치: PostgreSQL (Neon, 싱가포르 리전). 분석에는 Anthropic Claude API를 쓰며, 분석할 내용이 그 API로 전송된다.",
   "- 데모 보관함은 가상 인물의 예시 대화이며 읽기 전용이다.",
@@ -105,7 +106,7 @@ export interface BuildOptions {
 }
 
 export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions = {}): McpServer {
-  const server = new McpServer({ name: "afterchat", version: "0.1.3" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "afterchat", version: "0.1.4" }, { instructions: SERVER_INSTRUCTIONS });
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
     name: keyof typeof DESCRIPTIONS & C.ToolName,

@@ -1,6 +1,6 @@
 import { finalize, ImportFormatError, type ParsedConversation, type ParsedMessage, type Role } from "../normalize.js";
 import { detectImportKind, parseImport } from "./index.js";
-import { looksLikeKakaoExport, parseKakaoExport } from "./kakao.js";
+import { looksLikeKakaoExport, parseKakaoExportWithNames } from "./kakao.js";
 
 /**
  * 채팅에 붙여 넣은 대화를 읽는다 (즉석 분석용, 저장하지 않음).
@@ -20,11 +20,15 @@ import { looksLikeKakaoExport, parseKakaoExport } from "./kakao.js";
 export interface PastedParseOptions {
   selfName?: string;
   maxConversations?: number;
+  /** 메시지 본문 글자 수 상한. 카카오톡 대화가 이보다 길면 최근 부분만 남긴다. */
+  maxChars?: number;
 }
 
 export interface PastedParseResult {
   conversations: ParsedConversation[];
   notes: string[];
+  /** 카카오톡 가명 → 실제 이름 ("나"는 없음). 결과를 돌려줄 때만 쓰고 저장하지 않는다. */
+  names: Map<string, string>;
 }
 
 const SEPARATOR = /^\s*(?:-{3,}|={3,})\s*$/;
@@ -95,11 +99,16 @@ export function parsePasted(text: string, options: PastedParseOptions = {}): Pas
   if (!trimmed) throw new ImportFormatError("붙여 넣은 내용이 비어 있습니다.");
 
   let conversations: ParsedConversation[];
+  const names = new Map<string, string>();
+  const max = options.maxConversations;
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
     const json = trimmed.startsWith("{") ? `[${trimmed}]` : trimmed;
     conversations = parseImport(json, { kind: detectImportKind(json) });
   } else if (looksLikeKakaoExport(trimmed)) {
-    conversations = parseKakaoExport(trimmed, { selfName: options.selfName });
+    const kakao = parseKakaoExportWithNames(trimmed, { selfName: options.selfName });
+    for (const [real, alias] of kakao.aliases) if (alias !== "나") names.set(alias, real);
+    // 단톡방은 최근 이야기가 더 쓸모 있다: 길면 최근 부분만, 여러 번으로 나뉘면 가까운 날짜끼리 묶는다.
+    conversations = fitRecent(kakao.conversations, { maxChars: options.maxChars, maxConversations: max }, notes);
   } else {
     conversations = parsePlain(trimmed);
   }
@@ -108,11 +117,64 @@ export function parsePasted(text: string, options: PastedParseOptions = {}): Pas
   // 즉석 분석은 저장하지 않으므로 출처는 모두 PASTE로 둔다.
   conversations = conversations.map((c) => ({ ...c, source: "PASTE" }));
 
-  const max = options.maxConversations;
   if (max !== undefined && conversations.length > max) {
     notes.push(`대화가 ${conversations.length}개라 앞의 ${max}개만 분석했습니다.`);
     conversations = conversations.slice(0, max);
   }
   conversations = conversations.map((c, i) => ({ ...c, title: c.title ?? `붙여 넣은 대화 ${i + 1}` }));
-  return { conversations, notes };
+  return { conversations, notes, names };
+}
+
+const size = (c: ParsedConversation) => c.messages.reduce((n, m) => n + m.content.length, 0);
+const kstDay = (d?: Date) => (d ? new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10) : "?");
+const DATED_TITLE = /^(.*) \((\d{4}-\d{2}-\d{2})(?:~\d{4}-\d{2}-\d{2})?\)$/;
+
+/** 시간순 대화 목록을 상한에 맞춘다. 같은 입력이면 같은 결과. */
+function fitRecent(
+  input: ParsedConversation[],
+  limits: { maxChars?: number; maxConversations?: number },
+  notes: string[],
+): ParsedConversation[] {
+  let convs = [...input];
+
+  // 1. 글자 수: 오래된 대화부터 뺀다. 하나만 남아도 넘치면 그 대화의 오래된 메시지를 뺀다.
+  if (limits.maxChars !== undefined) {
+    const before = convs.length;
+    let total = convs.reduce((n, c) => n + size(c), 0);
+    while (convs.length > 1 && total > limits.maxChars) total -= size(convs.shift()!);
+    const only = convs[0]!;
+    if (convs.length === 1 && size(only) > limits.maxChars) {
+      const messages = [...only.messages];
+      let n = size(only);
+      while (messages.length > 1 && n > limits.maxChars) n -= messages.shift()!.content.length;
+      const startedAt = messages[0]!.sentAt ?? only.startedAt;
+      convs = [{ ...only, messages, startedAt, title: only.title?.replace(DATED_TITLE, `$1 (${kstDay(startedAt)})`) }];
+      notes.push(`대화가 길어 ${kstDay(startedAt)} 이후의 최근 부분만 분석했습니다.`);
+    } else if (convs.length < before) {
+      notes.push(`대화가 길어 ${kstDay(convs[0]!.startedAt)} 이후만 분석했습니다 (그 전 대화 ${before - convs.length}번은 뺐습니다).`);
+    }
+  }
+
+  // 2. 대화 수: 이어 붙였을 때 가장 짧은 이웃끼리 묶는다.
+  const max = limits.maxConversations;
+  if (max !== undefined && convs.length > max) {
+    const before = convs.length;
+    while (convs.length > max) {
+      let at = 0;
+      for (let i = 1; i < convs.length - 1; i++) {
+        if (size(convs[i]!) + size(convs[i + 1]!) < size(convs[at]!) + size(convs[at + 1]!)) at = i;
+      }
+      const a = convs[at]!;
+      const b = convs[at + 1]!;
+      const room = DATED_TITLE.exec(a.title ?? "")?.[1] ?? a.title ?? "카카오톡 대화";
+      convs.splice(at, 2, {
+        ...a,
+        title: `${room} (${kstDay(a.startedAt)}~${kstDay(b.endedAt ?? b.startedAt)})`,
+        messages: [...a.messages, ...b.messages],
+        endedAt: b.endedAt,
+      });
+    }
+    notes.push(`대화가 ${before}번으로 나뉘어 있어 가까운 날짜끼리 ${max}개로 묶어 분석했습니다.`);
+  }
+  return convs;
 }

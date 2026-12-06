@@ -65,4 +65,38 @@ describe("붙여 넣은 대화", () => {
   it("빈 입력은 거절한다", () => {
     expect(() => parsePasted("  \n ")).toThrow(ImportFormatError);
   });
+
+  it("카카오톡 가명 표를 돌려준다 (나는 제외)", () => {
+    const kakao = `2026년 11월 3일 오후 8:01, 김철수 : 이번 주 발표 누가 해?
+2026년 11월 3일 오후 8:02, 이영희 : 내가 할게`;
+    const { names } = parsePasted(kakao, { selfName: "이영희" });
+    expect([...names]).toEqual([["참여자1", "김철수"]]);
+  });
+
+  it("긴 카카오톡 대화는 최근 부분만 남기고 안내한다", () => {
+    const days = Array.from({ length: 10 }, (_, i) => `2026년 11월 ${i + 1}일 오후 8:01, 김철수 : ${"가".repeat(100)}${i}`).join("\n");
+    const { conversations, notes } = parsePasted(days, { maxChars: 350 });
+    expect(conversations).toHaveLength(3);
+    expect(conversations[0]!.title).toContain("2026-11-08");
+    expect(notes[0]).toMatch(/2026-11-08 이후만 분석.*7번/);
+  });
+
+  it("대화가 너무 여러 번으로 나뉘면 이웃끼리 묶는다", () => {
+    const days = Array.from({ length: 6 }, (_, i) => `2026년 11월 ${i + 1}일 오후 8:01, 김철수 : 메시지 ${"가".repeat(i)}`).join("\n");
+    const { conversations, notes } = parsePasted(days, { maxConversations: 3 });
+    expect(conversations).toHaveLength(3);
+    expect(conversations.reduce((n, c) => n + c.messages.length, 0)).toBe(6);
+    expect(conversations[0]!.title).toMatch(/\(2026-11-01~2026-11-0\d\)$/);
+    expect(notes[0]).toMatch(/6번으로 나뉘어.*3개로 묶어/);
+    // 같은 입력이면 같은 결과
+    expect(parsePasted(days, { maxConversations: 3 }).conversations).toEqual(conversations);
+  });
+
+  it("한 번에 이어진 긴 대화는 오래된 메시지를 뺀다", () => {
+    const one = Array.from({ length: 10 }, (_, i) => `2026년 11월 1일 오후 8:${String(i).padStart(2, "0")}, 김철수 : ${"가".repeat(100)}`).join("\n");
+    const { conversations, notes } = parsePasted(one, { maxChars: 350 });
+    expect(conversations).toHaveLength(1);
+    expect(conversations[0]!.messages).toHaveLength(3);
+    expect(notes[0]).toMatch(/최근 부분만/);
+  });
 });

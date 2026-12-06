@@ -171,25 +171,44 @@ export const FindRelatedOutput = z.object({
 // ───────────── 즉석 분석 (저장하지 않음) ─────────────
 
 /** 한 번에 받는 붙여 넣기 크기. 요청 한 번 안에 분석을 끝내기 위한 상한. */
-export const PASTE_LIMITS = { maxChars: 40_000, maxConversations: 12 } as const;
+export const PASTE_LIMITS = {
+  /** 받는 원문 길이. 이보다 길면 거절한다 */
+  maxInputChars: 200_000,
+  /** 분석하는 본문 길이. 카카오톡 대화가 이보다 길면 최근 부분만 분석한다 */
+  maxChars: 40_000,
+  maxConversations: 12,
+} as const;
 
 export const AnalyzePastedChatsInput = z.object({
   text: z
     .string()
     .min(1)
-    .max(PASTE_LIMITS.maxChars)
+    .max(PASTE_LIMITS.maxInputChars)
     .describe(
       "분석할 대화 원문. 카카오톡 대화 내보내기 텍스트, ChatGPT·Claude 내보내기 JSON, " +
         "또는 '나:'/'AI:'로 시작하는 줄로 적은 대화. 대화가 여럿이면 '---' 줄로 나눈다",
     ),
   selfName: z.string().optional().describe("카카오톡 대화에서 본인 이름. 주면 '나'로 표시"),
+  question: z
+    .string()
+    .optional()
+    .describe("붙여 넣은 대화에 대해 사용자가 물은 것 (예: '회비 얼마로 하기로 했지?'). 주면 answer에 근거와 함께 답한다. 전체 정리만 원하면 생략"),
 });
 export const AnalyzePastedChatsOutput = z.object({
+  answer: z
+    .object({
+      question: z.string(),
+      answer: z.string().describe("근거 번호 [1], [2]를 붙인 답. 바뀐 결정과 아직 안 정해진 것도 함께 말한다"),
+      confident: z.boolean().describe("붙여 넣은 대화에 근거가 충분하지 않으면 false"),
+      citations: z.array(EvidenceSchema.extend({ index: z.number().int(), conversation: z.string() })),
+    })
+    .nullable()
+    .describe("question을 줬을 때만"),
   stored: z.literal(false).describe("붙여 넣은 원문은 보관함에 저장하지 않는다. 분석 결과는 30일 동안 캐시에 남는다"),
   conversations: z.array(
     ConversationRefSchema.extend({
       messageCount: z.number().int(),
-      participants: z.array(z.string()).describe("가명. 실명은 돌려주지 않는다"),
+      participants: z.array(z.string()).describe("대화에 나온 이름"),
     }),
   ),
   flows: z.array(
