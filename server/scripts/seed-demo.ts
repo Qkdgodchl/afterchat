@@ -44,7 +44,11 @@ async function main() {
     update: {},
   });
 
-  const fixtures = await loadDemoConversations(join(root, "fixtures", "demo", "conversations"));
+  // AI 대화 30개 + 단톡방(동기 송년회) 8번. 단톡방은 평가용 정답표(fixtures/demo)와 섞이지 않게 따로 둔다.
+  const fixtures = [
+    ...(await loadDemoConversations(join(root, "fixtures", "demo", "conversations"))),
+    ...(await loadDemoConversations(join(root, "fixtures", "demo-kakao", "conversations"))),
+  ];
   const stored = await storeConversations(
     db,
     fixtures.map((c) => ({

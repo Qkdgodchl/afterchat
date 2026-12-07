@@ -1,0 +1,56 @@
+{
+  "id": "k03",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-11)",
+  "startedAt": "2026-11-11T22:05:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "송년회 때 선물 교환 하자! 마니또처럼 한 명씩 뽑아서",
+      "sentAt": "2026-11-11T22:05:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "오 재밌겠다",
+      "sentAt": "2026-11-11T22:06:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "금액 정해야지. 너무 비싸면 부담이야",
+      "sentAt": "2026-11-11T22:07:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "상한 2만원 어때",
+      "sentAt": "2026-11-11T22:08:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "2만원 좋아",
+      "sentAt": "2026-11-11T22:09:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "뽑기는 어떻게 해?",
+      "sentAt": "2026-11-11T22:10:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "마니또 뽑기 앱 있어. 내가 돌려서 각자한테 보내줄게",
+      "sentAt": "2026-11-11T22:11:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "굿. 하린이가 뽑기 담당",
+      "sentAt": "2026-11-11T22:12:00+09:00"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "id": "k01",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-04)",
+  "startedAt": "2026-11-04T21:10:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "우리 올해 송년회 안 해? 작년에도 흐지부지됐잖아",
+      "sentAt": "2026-11-04T21:10:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "하자. 12월 중순쯤 어때",
+      "sentAt": "2026-11-04T21:11:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "12일 토요일이나 19일 토요일 중에 고르자",
+      "sentAt": "2026-11-04T21:12:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "난 둘 다 가능",
+      "sentAt": "2026-11-04T21:13:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "그럼 투표 올릴게. 금요일까지 찍어줘",
+      "sentAt": "2026-11-04T21:14:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "장소는 어디로 해? 난 강남이 편한데",
+      "sentAt": "2026-11-04T21:15:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "홍대 쪽이 다들 집에서 가깝지 않나",
+      "sentAt": "2026-11-04T21:16:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "장소는 날짜 정해지면 다시 얘기하자",
+      "sentAt": "2026-11-04T21:17:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "인원은 몇 명이야?",
+      "sentAt": "2026-11-04T21:18:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "민석이까지 6명 생각하고 있어",
+      "sentAt": "2026-11-04T21:19:00+09:00"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "id": "k02",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-07)",
+  "startedAt": "2026-11-07T20:30:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "투표 결과 12일 2표, 19일 4표. 12월 19일 토요일로 확정!",
+      "sentAt": "2026-11-07T20:30:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "좋아 19일 비워둘게",
+      "sentAt": "2026-11-07T20:31:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "장소는 홍대 연남 숯불 어때? 고기 먹자",
+      "sentAt": "2026-11-07T20:32:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "강남 아니라 아쉽지만 고기면 인정",
+      "sentAt": "2026-11-07T20:33:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "그럼 연남 숯불로 하자. 예약은 누가 해?",
+      "sentAt": "2026-11-07T20:34:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "내가 할게. 내일 전화해 볼게",
+      "sentAt": "2026-11-07T20:35:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "회비는 얼마 걷어?",
+      "sentAt": "2026-11-07T20:36:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "1인 4만원이면 될 듯",
+      "sentAt": "2026-11-07T20:37:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "ㅇㅋ 4만원",
+      "sentAt": "2026-11-07T20:38:00+09:00"
+    }
+  ]
+}

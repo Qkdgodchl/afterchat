@@ -1,0 +1,62 @@
+{
+  "id": "k07",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-27)",
+  "startedAt": "2026-11-27T22:20:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "2차는 어디 갈 거야?",
+      "sentAt": "2026-11-27T22:20:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "노래방 가자",
+      "sentAt": "2026-11-27T22:21:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "난 보드게임 카페가 좋은데",
+      "sentAt": "2026-11-27T22:22:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "그건 당일에 분위기 보고 정하자",
+      "sentAt": "2026-11-27T22:23:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "케이크는 있어야 하지 않아? 송년회인데",
+      "sentAt": "2026-11-27T22:24:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "누가 사와?",
+      "sentAt": "2026-11-27T22:25:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "내가 사갈게. 합정역 근처에서 예약하면 돼",
+      "sentAt": "2026-11-27T22:26:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "난 폴라로이드 가져갈게. 사진 찍자",
+      "sentAt": "2026-11-27T22:27:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "오 좋아",
+      "sentAt": "2026-11-27T22:28:00+09:00"
+    }
+  ]
+}

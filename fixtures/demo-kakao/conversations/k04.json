@@ -1,0 +1,62 @@
+{
+  "id": "k04",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-15)",
+  "startedAt": "2026-11-15T19:40:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "얘들아 문제 생김. 연남 숯불 19일 저녁은 예약이 다 찼대",
+      "sentAt": "2026-11-15T19:40:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "헐 그럼 날짜를 바꿔?",
+      "sentAt": "2026-11-15T19:41:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "20일 일요일 점심은 자리 있대",
+      "sentAt": "2026-11-15T19:42:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "일요일 점심은 좀.. 술을 못 마시잖아",
+      "sentAt": "2026-11-15T19:43:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "날짜는 19일 그대로 두고 장소를 바꾸자",
+      "sentAt": "2026-11-15T19:44:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "합정에 달밤이라는 이자카야 괜찮던데. 단체석 있어",
+      "sentAt": "2026-11-15T19:45:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "이자카야 좋아",
+      "sentAt": "2026-11-15T19:46:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "그럼 장소는 합정 달밤으로 변경. 내가 다시 예약할게",
+      "sentAt": "2026-11-15T19:47:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "ㅇㅇ 19일 저녁 7시쯤으로 잡아줘",
+      "sentAt": "2026-11-15T19:48:00+09:00"
+    }
+  ]
+}

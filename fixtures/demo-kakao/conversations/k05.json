@@ -1,0 +1,56 @@
+{
+  "id": "k05",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-19)",
+  "startedAt": "2026-11-19T21:15:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "달밤 예약 완료! 12월 19일 저녁 7시, 6명",
+      "sentAt": "2026-11-19T21:15:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "수고했어 👍",
+      "sentAt": "2026-11-19T21:16:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "근데 이자카야면 4만원으로 안 될 것 같은데",
+      "sentAt": "2026-11-19T21:17:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "거기 인당 5만원은 나와",
+      "sentAt": "2026-11-19T21:18:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "그럼 회비 5만원으로 올리자",
+      "sentAt": "2026-11-19T21:19:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "ㅇㅋ 5만원",
+      "sentAt": "2026-11-19T21:20:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "정산은 누가 해?",
+      "sentAt": "2026-11-19T21:21:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "내가 총무 할게. 계좌는 나중에 올릴게",
+      "sentAt": "2026-11-19T21:22:00+09:00"
+    }
+  ]
+}

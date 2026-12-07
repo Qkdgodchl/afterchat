@@ -1,0 +1,68 @@
+{
+  "id": "k06",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-23)",
+  "startedAt": "2026-11-23T20:50:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "마니또 뽑기 돌렸어! 각자 개인톡으로 보냈으니까 확인해",
+      "sentAt": "2026-11-23T20:50:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "확인. 근데 2만원으로는 살 게 없더라",
+      "sentAt": "2026-11-23T20:51:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "나도 그 생각 했어. 3만원으로 올리면 안 돼?",
+      "sentAt": "2026-11-23T20:52:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "다들 괜찮으면 선물 상한 3만원으로 올리자",
+      "sentAt": "2026-11-23T20:53:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "3만원 찬성",
+      "sentAt": "2026-11-23T20:54:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "ㅇㅋ 3만원",
+      "sentAt": "2026-11-23T20:55:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "아 그리고 민석이 그날 출장이라 못 온대",
+      "sentAt": "2026-11-23T20:56:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "그럼 5명이네. 예약 인원 바꿔야겠다",
+      "sentAt": "2026-11-23T20:57:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "지호가 가게에 전화 좀 해줘",
+      "sentAt": "2026-11-23T20:58:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "ㅇㅇ 이번 주 안에 할게",
+      "sentAt": "2026-11-23T20:59:00+09:00"
+    }
+  ]
+}

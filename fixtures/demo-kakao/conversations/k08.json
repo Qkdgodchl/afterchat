@@ -1,0 +1,56 @@
+{
+  "id": "k08",
+  "source": "DEMO",
+  "title": "컴공 17 동기방 (2026-11-30)",
+  "startedAt": "2026-11-30T20:10:00+09:00",
+  "messages": [
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "달밤에 전화해서 5명으로 바꿨어",
+      "sentAt": "2026-11-30T20:10:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "고마워. 회비 5만원은 12월 15일까지 내 계좌로 보내줘. 계좌는 개인톡으로 보낼게",
+      "sentAt": "2026-11-30T20:11:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "ㅇㅋ",
+      "sentAt": "2026-11-30T20:12:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "수민",
+      "content": "케이크는 아직 예약 못 했어. 이번 주에 할게",
+      "sentAt": "2026-11-30T20:13:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "하린",
+      "content": "드레스코드 정할까? 빨강이나 초록으로",
+      "sentAt": "2026-11-30T20:14:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "태윤",
+      "content": "난 그런 거 귀찮은데",
+      "sentAt": "2026-11-30T20:15:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "지호",
+      "content": "나는 찬성ㅋㅋ",
+      "sentAt": "2026-11-30T20:16:00+09:00"
+    },
+    {
+      "role": "MEMBER",
+      "authorAlias": "나",
+      "content": "드레스코드는 좀 더 의견 들어보자",
+      "sentAt": "2026-11-30T20:17:00+09:00"
+    }
+  ]
+}
