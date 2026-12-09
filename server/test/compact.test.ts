@@ -51,7 +51,7 @@ describe("compactResult", () => {
     expect(o.open).toHaveLength(1);
     expect(o.wikiDrafts).toHaveLength(1);
     expect(o.relationCounts).toEqual({ SUPERSEDES: 15, SAME_PROJECT: 15 });
-    expect(o.생략.relations).toBeGreaterThan(0);
+    expect(o.생략.relations).toMatch(/^대화 사이 관계.* [1-9][0-9]*개 /);
     expect(o.stored).toBeUndefined();
   });
 
@@ -60,7 +60,7 @@ describe("compactResult", () => {
     const o = JSON.parse(text);
     const types = o.relations.map((r: { type: string }) => r.type);
     expect(types.slice(0, 15).every((t: string) => t === "SUPERSEDES")).toBe(true);
-    expect(o.생략.relations).toBeGreaterThan(0);
+    expect(o.생략.relations).toMatch(/^대화 사이 관계.* [1-9][0-9]*개 /);
   });
 
   it("같은 입력이면 같은 응답", () => {

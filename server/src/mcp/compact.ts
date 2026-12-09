@@ -43,6 +43,23 @@ const PLANS: Record<string, Plan> = {
   list_proposals: { order: ["proposals"], trim: ["proposals"] },
 };
 
+/** `생략`에 적을 이름: 덜어 낸 목록이 무엇인지 에이전트가 알 수 있게 */
+const OMITTED_LABEL: Record<string, string> = {
+  relations: "대화 사이 관계(유형별 개수는 relationCounts)",
+  conversations: "대화 목록 항목",
+  flows: "흐름",
+  decisions: "결정",
+  open: "아직 안 풀린 항목",
+  resolved: "해결된 항목",
+  recentlyResolved: "최근 해결된 항목",
+  wikiDrafts: "위키 초안",
+  timeline: "타임라인 항목",
+  related: "관련 대화",
+  conflicts: "어긋나는 결정",
+  citations: "인용",
+  proposals: "위키 제안",
+};
+
 /** 관계도에서 덜어 낼 때 남길 순서: 결정 변경·모순·해결이 먼저, 같은 프로젝트는 마지막 */
 const RELATION_RANK: Record<string, number> = {
   SUPERSEDES: 0,
@@ -74,7 +91,11 @@ export function compactResult(tool: string, data: unknown, budget = COMPACT_BUDG
   const text = () => {
     const shown: Record<string, any> = {};
     for (const [k, v] of Object.entries(body)) if (!(Array.isArray(v) && v.length === 0 && omitted[k])) shown[k] = v;
-    return JSON.stringify(Object.keys(omitted).length ? { ...shown, 생략: omitted } : shown);
+    if (!Object.keys(omitted).length) return JSON.stringify(shown);
+    // 키 이름만 주면 에이전트가 "그 밖에 86개"처럼 엉뚱한 칸에 붙인다. 무엇을 덜었는지 말로 남긴다.
+    const described: Record<string, string> = {};
+    for (const [k, n] of Object.entries(omitted)) described[k] = `${OMITTED_LABEL[k] ?? k} ${n}개 (응답 길이 때문에 목록에서 뺌)`;
+    return JSON.stringify({ ...shown, 생략: described });
   };
   for (const key of plan.trim) {
     const list = body[key];
