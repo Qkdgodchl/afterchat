@@ -6,9 +6,15 @@ export interface CandidateOptions {
   topK: number;
   /** 이 점수 미만은 버린다 */
   minScore: number;
+  /**
+   * 할 일·질문이 남은 대화는 같은 프로젝트 안에서 시간상 바로 뒤의 대화 이만큼과 꼭 비교한다.
+   * "다 했어", "그건 이렇게 하자" 같은 마무리는 대개 바로 다음 대화에 나오는데, 같은 모임 이야기가
+   * 많은 단톡방에서는 바로 다음 대화가 상위 K개 밖으로 밀려날 수 있다.
+   */
+  followUps?: number;
 }
 
-export const DEFAULT_CANDIDATE_OPTIONS: CandidateOptions = { topK: 5, minScore: 0.3 };
+export const DEFAULT_CANDIDATE_OPTIONS: CandidateOptions = { topK: 5, minScore: 0.3, followUps: 2 };
 
 /**
  * 관계를 판정할 대화 쌍을 고른다. LLM 없이 결정적으로 계산한다.
@@ -19,6 +25,8 @@ export function selectCandidates(
   canon: Map<string, string>,
   opts: CandidateOptions = DEFAULT_CANDIDATE_OPTIONS,
   projects: Map<string, string> = new Map(),
+  /** 대화 id → 시간 순서. 주면 할 일·질문의 후속 대화를 후보에 더한다 */
+  order?: Map<string, number>,
 ): Candidate[] {
   const PROJECT_WEIGHT = 1.5;
   const bags = extractions.map((e) => {
@@ -32,7 +40,8 @@ export function selectCandidates(
       const k = normalizeLabel(e.project);
       project = `project:${projects.get(k) ?? k}`;
     }
-    return { id: e.conversationId, bag, project };
+    const open = e.claims.some((c) => c.type === "TODO" || c.type === "QUESTION");
+    return { id: e.conversationId, bag, project, open };
   });
 
   const n = bags.length;
@@ -76,6 +85,22 @@ export function selectCandidates(
       .sort((x, y) => y.score - x.score || `${x.a}|${x.b}`.localeCompare(`${y.a}|${y.b}`))
       .slice(0, opts.topK)
       .forEach((c) => keep.add(`${c.a}|${c.b}`));
+  }
+
+  // 할 일·질문이 남은 대화: 같은 프로젝트에서 시간상 바로 뒤의 대화들과 비교한다.
+  if (order && (opts.followUps ?? 0) > 0) {
+    const at = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+    for (const A of bags) {
+      if (!A.open || !A.project) continue;
+      bags
+        .filter((B) => B.project === A.project && at(B.id) > at(A.id))
+        .sort((x, y) => at(x.id) - at(y.id) || x.id.localeCompare(y.id))
+        .slice(0, opts.followUps)
+        .forEach((B) => {
+          const [a, b] = [A.id, B.id].sort();
+          if (scores.has(`${a}|${b}`)) keep.add(`${a}|${b}`);
+        });
+    }
   }
   return [...keep]
     .map((k) => scores.get(k)!)

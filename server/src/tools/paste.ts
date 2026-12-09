@@ -7,6 +7,7 @@ import { GraphIndex, type GraphConversation } from "../views/graph.js";
 import { answerPasted } from "../views/answer.js";
 import { conflicts, decisions, openThreads, resolved } from "../views/summary.js";
 import { buildPage } from "../wiki/page.js";
+import { restoreNames, toAliases } from "./names.js";
 
 /** 붙여 넣은 대화를 저장하지 않고 분석한다. 같은 텍스트면 LLM 캐시 덕에 같은 결과가 나온다. */
 export async function analyzePastedChats(
@@ -59,37 +60,6 @@ export async function analyzePastedChats(
       .filter((d) => d !== null)
       .map((d) => ({ title: d.title, content: d.content.replace(/ \[\d+\]/g, "") })),
   });
-}
-
-/**
- * 결과의 가명(참여자1…)을 실제 이름으로 되돌린다. 이름 표는 이 요청 안에서만 쓰고 저장하지 않는다.
- * 사용자가 붙여 넣은 자기 대화의 이름이라 사용자에게 돌려주는 데만 쓰인다.
- */
-function restoreNames<T>(names: Map<string, string>, value: T): T {
-  if (names.size === 0) return value;
-  const fix = (s: string) => s.replace(/참여자\d+/g, (alias) => names.get(alias) ?? alias);
-  const walk = (v: unknown): unknown =>
-    typeof v === "string"
-      ? fix(v)
-      : Array.isArray(v)
-        ? v.map(walk)
-        : v && typeof v === "object" && !(v instanceof Date)
-          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
-          : v;
-  return walk(value) as T;
-}
-
-/** 질문에 나온 실제 이름을 가명으로 바꾼다. 세 글자 한글 이름은 성을 뗀 이름("서진")으로도 찾는다. */
-function toAliases(question: string, names: Map<string, string>): string {
-  const pairs: Array<[string, string]> = [];
-  for (const [alias, real] of names) {
-    if (real.length >= 2) pairs.push([real, alias]);
-    if (/^[가-힣]{3}$/.test(real)) pairs.push([real.slice(1), alias]);
-  }
-  pairs.sort((a, b) => b[0].length - a[0].length || a[0].localeCompare(b[0]));
-  let out = question;
-  for (const [name, alias] of pairs) out = out.split(name).join(alias);
-  return out;
 }
 
 /** 붙여 넣은 대화의 분석 결과는 보관 기한이 있는 캐시로 남긴다 (원문은 저장하지 않는다). */

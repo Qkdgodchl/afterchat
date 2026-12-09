@@ -47,8 +47,8 @@ export async function analyze(input: EngineConversation[], llmBase: EngineLlm, o
   const [canon, projects] = await Promise.all([canonicalize(llm, extractions), groupProjects(llm, extractions)]);
   progress("canonicalize", 1, 1);
 
-  const candidates = selectCandidates(extractions, canon, opts.candidates ?? DEFAULT_CANDIDATE_OPTIONS, projects);
   const order = new Map(conversations.map((c, i) => [c.id, i]));
+  const candidates = selectCandidates(extractions, canon, opts.candidates ?? DEFAULT_CANDIDATE_OPTIONS, projects, order);
 
   done = 0;
   const judged = await mapLimit(candidates, opts.judgeConcurrency ?? concurrency, async (cand) => {

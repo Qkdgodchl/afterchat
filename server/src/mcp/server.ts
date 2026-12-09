@@ -106,7 +106,7 @@ export interface BuildOptions {
 }
 
 export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions = {}): McpServer {
-  const server = new McpServer({ name: "afterchat", version: "0.1.4" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "afterchat", version: "0.1.5" }, { instructions: SERVER_INSTRUCTIONS });
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
     name: keyof typeof DESCRIPTIONS & C.ToolName,

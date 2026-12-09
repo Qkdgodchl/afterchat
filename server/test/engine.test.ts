@@ -54,6 +54,25 @@ describe("후보 선정", () => {
     const canon = new Map([[normalizeLabel("구독료"), "x"], [normalizeLabel("구독 가격"), "x"]]);
     expect(selectCandidates(exts, canon, { topK: 3, minScore: 0.1 })).toHaveLength(1);
   });
+  it("할 일이 남은 대화는 같은 프로젝트의 바로 뒤 대화와 점수가 낮아도 비교한다", () => {
+    // 모임 이야기가 많은 단톡방: 모든 대화가 "송년회"를 공유하고, 점수로는 t1-t4가 상위 1개에 들지 못한다.
+    const exts = [
+      ext("t1", "송년회", [["송년회", 0.9], ["예약 인원", 0.3]]),
+      ext("t2", "송년회", [["송년회", 0.9], ["회비", 0.9]]),
+      ext("t3", "송년회", [["송년회", 0.9], ["회비", 0.9]]),
+      ext("t4", "송년회", [["송년회", 0.9], ["케이크", 0.9]]),
+    ];
+    exts[0]!.claims.push({ id: "t1#1", type: "TODO", statement: "예약 인원을 바꾼다", subject: null, evidence: [] } as never);
+    const order = new Map([["t1", 0], ["t2", 1], ["t3", 2], ["t4", 3]]);
+    const opts = { topK: 1, minScore: 0.1, followUps: 2 };
+    const pairs = (o?: Map<string, number>) => selectCandidates(exts, new Map(), opts, new Map(), o).map((c) => `${c.a}-${c.b}`).sort();
+    // 점수만으로는 t1과 바로 뒤 대화(t2, t3)를 둘 다 비교하지 않는다.
+    expect(pairs()).not.toEqual(expect.arrayContaining(["t1-t2", "t1-t3"]));
+    // 시간 순서를 주면 t1의 바로 뒤 두 대화와의 쌍이 더해지고, 나머지 쌍은 그대로다.
+    expect(pairs(order)).toEqual([...new Set([...pairs(), "t1-t2", "t1-t3"])].sort());
+    // 입력 순서와 무관하게 같은 결과
+    expect(selectCandidates([...exts].reverse(), new Map(), opts, new Map(), order)).toEqual(selectCandidates(exts, new Map(), opts, new Map(), order));
+  });
 });
 
 describe("흐름 묶기", () => {
