@@ -8,3 +8,6 @@ dist/
 coverage/
 .eval/
 .demo-token
+
+# 결과 웹 화면의 개발용 데이터 (가짜 LLM). 실제 결과(web/data/afterchat.js)만 커밋한다.
+web/data/afterchat.dev.js
