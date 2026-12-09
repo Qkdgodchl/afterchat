@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Afterchat · 단톡방에서 정한 것과 바뀐 것</title>
+  <meta name="description" content="단톡방에서 정한 것, 바뀐 것, 아직 안 정한 것을 원문 근거와 함께 찾아 주는 에이전트 Afterchat의 실제 분석 결과 화면">
+  <link rel="stylesheet" href="style.css">
+  <script src="data/afterchat.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <p class="brand">Afterchat</p>
+      <p class="lede">단톡방에서 정한 것, 바뀐 것, 아직 안 정한 것을 원문 근거와 함께.</p>
+      <p class="meta" id="meta"></p>
+    </div>
+  </header>
+  <div class="banner" id="banner" hidden></div>
+  <nav class="wrap sets" id="sets" aria-label="보기 고르기"></nav>
+  <main class="wrap" id="view">
+    <p class="empty">결과를 불러오는 중입니다.</p>
+  </main>
+  <footer class="wrap foot">
+    <p>이 화면은 참고용입니다. 공모전 심사와 실제 사용은 빌더 운영 엔드포인트(에이전트)로 합니다. 같은 서버의 분석 결과를 보기 좋게 옮겨 놓았습니다.</p>
+    <p>엔드포인트에 이렇게 보내 보세요: <code>예시 동아리 단톡방에서 회비 얼마로 하기로 했어?</code></p>
+    <p><a href="https://github.com/Qkdgodchl/afterchat">github.com/Qkdgodchl/afterchat</a> · 2026 비 마이 에이전트 공모전 · 팀 동백</p>
+  </footer>
+</body>
+</html>
