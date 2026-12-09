@@ -36,7 +36,7 @@ Afterchat은 단톡방 내보내기를 읽고 네 가지를 찾아 줍니다.
 같은 서버의 분석 결과를 원문과 나란히 보여 주는 정적 페이지입니다 (`web/`, 참고용). 근거를 누르면 그 원문 메시지로 이동하고, 바뀐 결정은 이전 결정과 날짜를 함께 보여 주며, 대화 사이 관계를 시간순 그림으로 그립니다. 공지 초안은 복사 버튼으로 바로 가져갑니다.
 
 - 주소: https://qkdgodchl.github.io/afterchat/ (main에 들어가고 Pages를 켠 뒤)
-- 데이터는 배포된 MCP 서버의 결과를 그대로 씁니다: `npm run export:web -- --url=<MCP 주소>/mcp --anon`. 자세한 것은 [web/README.md](web/README.md)
+- 데이터는 배포된 MCP 서버의 결과를 그대로 씁니다: `npm run export:web -- --url=<MCP 주소>/mcp`. 자세한 것은 [web/README.md](web/README.md)
 
 ## 어떻게 동작하나
 
