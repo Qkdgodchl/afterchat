@@ -6,14 +6,14 @@ import type { AnalysisRunner } from "../src/jobs/analysis.js";
 import { buildMcpServer, SERVER_INSTRUCTIONS } from "../src/mcp/server.js";
 
 /** 도구 목록만 보므로 DB·LLM은 부르지 않는다. */
-async function listTools() {
+async function listTools(readOnly = false) {
   const server = buildMcpServer(
     {
       db: {} as PrismaClient,
       llm: { generate: () => Promise.reject(new Error("unused")) },
       runner: {} as AnalysisRunner,
     },
-    { connectionId: "t", userId: "u", workspaceId: "w", readOnly: false, autoCapture: true },
+    { connectionId: "t", userId: "u", workspaceId: "w", readOnly, autoCapture: true },
   );
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
@@ -73,5 +73,24 @@ describe("도구 설명 점검 (Tool Poisoning)", () => {
     expect(SERVER_INSTRUCTIONS).toMatch(/30일/);
     expect(SERVER_INSTRUCTIONS).toMatch(/Neon|PostgreSQL/);
     expect(SERVER_INSTRUCTIONS).toMatch(/forget_conversation/);
+  });
+});
+
+describe("읽기 전용 보관함 (빌더·심사용)", () => {
+  it("보관함을 바꾸는 도구는 내놓지 않고 읽기·즉석 분석 도구 9개만 보인다", async () => {
+    const { tools } = await listTools(true);
+    expect(tools.map((t) => t.name).sort()).toEqual(
+      [
+        "analyze_pasted_chats",
+        "ask_wiki",
+        "find_related",
+        "get_analysis_status",
+        "get_conversation_map",
+        "get_page",
+        "list_open_threads",
+        "list_proposals",
+        "trace_topic",
+      ].sort(),
+    );
   });
 });

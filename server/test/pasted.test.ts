@@ -100,3 +100,35 @@ describe("붙여 넣은 대화", () => {
     expect(notes[0]).toMatch(/최근 부분만/);
   });
 });
+
+describe("붙여 넣은 대화 글자 수 상한 (카카오톡이 아닌 대화)", () => {
+  const block = (i: number, n: number) => `제목: 대화 ${i}\n나: ${"가".repeat(n)}\nAI: 네`;
+
+  it("넘치면 앞쪽 대화부터 빼고 안내를 남긴다", () => {
+    const text = [block(1, 30), block(2, 30), block(3, 30)].join("\n---\n");
+    const { conversations, notes } = parsePasted(text, { maxChars: 70 });
+    expect(conversations.map((c) => c.title)).toEqual(["대화 2", "대화 3"]);
+    expect(notes).toEqual(["대화가 길어 앞쪽 대화 1개는 빼고 뒤쪽 2개만 분석했습니다."]);
+  });
+
+  it("대화 하나가 넘치면 앞쪽 메시지를 뺀다", () => {
+    const text = `나: ${"가".repeat(50)}\nAI: ${"나".repeat(10)}\n나: ${"다".repeat(10)}`;
+    const { conversations, notes } = parsePasted(text, { maxChars: 30 });
+    expect(conversations[0]!.messages.map((m) => m.content.length)).toEqual([10, 10]);
+    expect(notes).toEqual(["대화가 길어 앞쪽 1곳은 빼고 최근 부분만 분석했습니다."]);
+  });
+
+  it("상한 안이면 그대로 둔다", () => {
+    const { conversations, notes } = parsePasted(block(1, 10), { maxChars: 100 });
+    expect(conversations).toHaveLength(1);
+    expect(notes).toEqual([]);
+  });
+});
+
+describe("메시지 하나가 상한보다 긴 경우", () => {
+  it("그 메시지의 뒤쪽(최근) 부분만 남긴다", () => {
+    const { conversations, notes } = parsePasted(`나: ${"가".repeat(20)}${"나".repeat(20)}`, { maxChars: 20 });
+    expect(conversations[0]!.messages[0]!.content).toBe("나".repeat(20));
+    expect(notes).toEqual(["대화가 길어 앞쪽 1곳은 빼고 최근 부분만 분석했습니다."]);
+  });
+});

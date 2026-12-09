@@ -68,11 +68,41 @@ export interface CachedLlmOptions {
   retries?: number;
   /** 캐시에 없어 실제로 API를 부르기 직전에 호출된다. 예산 초과면 여기서 던진다. */
   beforeCall?: (task: LlmTask) => Promise<void>;
+  /**
+   * 서버 전체에서 동시에 공급자를 부르는 최대 수. 즉석 분석 한 건이 판정을 수십 개 동시에 보내므로,
+   * 심사위원 여럿이 동시에 붙여 넣어도 API 호출 한도(429)에 몰리지 않게 막는다. 기본 24.
+   */
+  maxConcurrent?: number;
+}
+
+/** 동시에 도는 작업 수를 제한한다. 순서대로 자리를 넘겨준다. */
+export class Semaphore {
+  private active = 0;
+  private readonly waiting: Array<() => void> = [];
+  constructor(private readonly max: number) {}
+
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.active >= this.max) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    else this.active++;
+    try {
+      return await fn();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.active--;
+    }
+  }
 }
 
 /** 같은 입력이면 처음 계산한 결과를 그대로 돌려준다. 재실행 일관성의 핵심. */
 export class CachedLlm {
-  constructor(private readonly opts: CachedLlmOptions) {}
+  /** 계산 중인 같은 키의 요청. 동시에 들어온 같은 입력은 한 번만 계산하고 같은 결과를 나눠 받는다. */
+  private readonly inflight = new Map<string, Promise<LlmResult<unknown>>>();
+  private readonly limit: Semaphore;
+
+  constructor(private readonly opts: CachedLlmOptions) {
+    this.limit = new Semaphore(Math.max(1, opts.maxConcurrent ?? 24));
+  }
 
   async generate<S extends z.ZodType>(req: LlmRequest<S>): Promise<LlmResult<z.infer<S>>> {
     const key = cacheKey(this.opts.versionOf(req.task), req);
@@ -86,12 +116,28 @@ export class CachedLlm {
       };
     }
 
+    // 같은 입력을 누가 이미 계산 중이면 그 결과를 기다린다 (두 심사위원이 동시에 같은 시나리오를 돌려도 같은 답).
+    const running = this.inflight.get(key);
+    if (running) {
+      const shared = await running;
+      return { ...shared, data: req.schema.parse(shared.data) as z.infer<S>, cached: true };
+    }
+    const work = this.compute(key, req);
+    this.inflight.set(key, work as Promise<LlmResult<unknown>>);
+    try {
+      return await work;
+    } finally {
+      this.inflight.delete(key);
+    }
+  }
+
+  private async compute<S extends z.ZodType>(key: string, req: LlmRequest<S>): Promise<LlmResult<z.infer<S>>> {
     await this.opts.beforeCall?.(req.task);
     const retries = this.opts.retries ?? 1;
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        const result = await this.opts.provider.generate(req);
+        const result = await this.limit.run(() => this.opts.provider.generate(req));
         await this.opts.store.set(key, {
           task: (req.retention ? `${req.retention}:${req.task}` : req.task) as LlmTask,
           model: result.model,
@@ -99,6 +145,10 @@ export class CachedLlm {
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
         });
+        // 저장된 값을 돌려준다. 다른 프로세스가 같은 키를 먼저 저장했으면 그쪽이 남고(먼저 쓴 쪽만 남는다),
+        // 첫 실행도 다음 실행(캐시 적중)과 똑같은 모양의 결과를 받는다.
+        const stored = await this.opts.store.get(key);
+        if (stored) return { ...result, data: req.schema.parse(stored.response) as z.infer<S>, model: stored.model };
         return result;
       } catch (error) {
         lastError = error;

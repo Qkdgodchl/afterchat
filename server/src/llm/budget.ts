@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import type { LlmTask } from "./types.js";
 
 /** 100만 토큰당 달러 (입력, 출력). 캐시 읽기도 입력 단가로 세므로 실제보다 약간 크게 잡힌다. */
 const PRICES: [prefix: string, input: number, output: number][] = [
@@ -42,9 +43,19 @@ export async function spentToday(db: PrismaClient, now = new Date()): Promise<nu
   }, 0);
 }
 
+/**
+ * 하루 상한을 넘어도 조금 더(EXEMPT_HEADROOM배까지) 부르는 작업. 보관함 질문에 답하는 호출 한 번짜리 작업이라 비용이 작고,
+ * 이것까지 같이 막으면 미리 분석해 둔 데모 보관함 질문도 문구만 바뀌면 실패한다.
+ */
+export const BUDGET_EXEMPT_TASKS: ReadonlySet<LlmTask> = new Set<LlmTask>(["answer", "find_conflicts"]);
+
+/** 보관함 답변 작업은 하루 상한의 이 배수까지 허용한다 (무제한으로 두면 공개 주소로 잔액을 다 쓸 수 있다). */
+export const EXEMPT_HEADROOM = 1.5;
+
 export function budgetGuard(db: PrismaClient, limitUsd: number) {
-  return async () => {
+  return async (task?: LlmTask) => {
+    const cap = task && BUDGET_EXEMPT_TASKS.has(task) ? limitUsd * EXEMPT_HEADROOM : limitUsd;
     const spent = await spentToday(db);
-    if (spent >= limitUsd) throw new BudgetExceededError(spent, limitUsd);
+    if (spent >= cap) throw new BudgetExceededError(spent, cap);
   };
 }

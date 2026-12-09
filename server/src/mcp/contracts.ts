@@ -186,7 +186,9 @@ export const AnalyzePastedChatsInput = z.object({
     .max(PASTE_LIMITS.maxInputChars)
     .describe(
       "분석할 대화 원문. 카카오톡 대화 내보내기 텍스트, ChatGPT·Claude 내보내기 JSON, " +
-        "또는 '나:'/'AI:'로 시작하는 줄로 적은 대화. 대화가 여럿이면 '---' 줄로 나눈다",
+        "또는 '나:'/'AI:'로 시작하는 줄로 적은 대화. 대화가 여럿이면 '---' 줄로 나눈다. " +
+        "사용자가 원문 대신 공개 원문 파일 주소(raw.githubusercontent.com, gist.githubusercontent.com, github.com의 파일 주소)를 주면 그 주소 하나만 넣는다. 서버가 그 주소의 원문을 읽어 분석한다. " +
+        "예시 단톡방은 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플)",
     ),
   selfName: z.string().optional().describe("카카오톡 대화에서 본인 이름. 주면 '나'로 표시"),
   question: z

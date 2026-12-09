@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { resolvePastedText, type Fetcher } from "../capture/fetch-url.js";
 import { parsePasted } from "../capture/parsers/pasted.js";
 import { analyze, type AnalyzeOptions, type EngineLlm } from "../engine/index.js";
 import { speakerOf } from "../engine/text.js";
@@ -14,8 +15,11 @@ export async function analyzePastedChats(
   llm: EngineLlm,
   input: z.infer<typeof AnalyzePastedChatsInput>,
   onProgress?: AnalyzeOptions["onProgress"],
+  fetcher?: Fetcher,
 ): Promise<z.infer<typeof AnalyzePastedChatsOutput>> {
-  const { conversations: parsed, notes, names } = parsePasted(input.text, {
+  // 원문 대신 예시 단톡방 이름이나 공개 원문 파일 주소 하나만 왔으면 그 원문으로 바꾼다 (에이전트가 긴 원문을 옮겨 적지 않아도 되게).
+  const source = await resolvePastedText(input.text, fetcher);
+  const { conversations: parsed, notes, names } = parsePasted(source.text, {
     selfName: input.selfName,
     maxConversations: PASTE_LIMITS.maxConversations,
     maxChars: PASTE_LIMITS.maxChars,
@@ -29,6 +33,8 @@ export async function analyzePastedChats(
     source: "PASTE",
     messages: c.messages.map((m, seq) => ({ seq, role: m.role, authorAlias: m.authorAlias, content: m.content })),
   }));
+
+  if (source.note) notes.unshift(source.note);
 
   const cached = retained(llm);
   const result = await analyze(conversations, cached, { concurrency: 12, judgeConcurrency: 32, onProgress });

@@ -10,6 +10,10 @@ export interface AnthropicProviderOptions {
   effort: Effort;
   apiKey?: string;
   baseURL?: string;
+  /** 호출 한 번의 제한 시간 (ms). SDK 기본값 10분은 심사 요청 하나가 끝없이 기다리게 만든다. */
+  timeoutMs?: number;
+  /** SDK 자체 재시도 횟수 */
+  maxRetries?: number;
   client?: Anthropic;
 }
 
@@ -32,6 +36,9 @@ export class AnthropicProvider implements LlmProvider {
       new Anthropic({
         ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
         ...(opts.baseURL ? { baseURL: opts.baseURL } : {}),
+        timeout: opts.timeoutMs ?? 120_000,
+        // 시간 초과까지 SDK가 재시도하면 호출 한 번이 수 분이 된다. 한 번만 다시 시도한다.
+        maxRetries: opts.maxRetries ?? 1,
       });
   }
 
@@ -56,8 +63,19 @@ export class AnthropicProvider implements LlmProvider {
       if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError) {
         throw new LlmError(`일시적 API 오류: ${error.message}`, "api", true, { cause: error });
       }
+      if (error instanceof Anthropic.APIConnectionTimeoutError) {
+        // 제한 시간을 넘긴 호출을 또 기다리면 에이전트 실행 한도(300초)를 넘긴다. 위로 올려 사용자에게 다시 보내 달라고 한다.
+        throw new LlmError(`API 시간 초과: ${error.message}`, "timeout", false, { cause: error });
+      }
       if (error instanceof Anthropic.APIConnectionError) {
         throw new LlmError(`API 연결 실패: ${error.message}`, "api", true, { cause: error });
+      }
+      if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError || isBillingError(error)) {
+        // 키 오류·잔액 부족은 기다려도 풀리지 않는다. 사용자에게 "잠시 뒤 다시"라고 하지 않도록 따로 구분한다.
+        throw new LlmError(`API 설정 오류 ${error.status}: ${error.message}`, "config", false, { cause: error });
+      }
+      if (error instanceof Anthropic.APIError && error.status === 400 && /prompt is too long|too many tokens|context (length|window)/i.test(error.message)) {
+        throw new LlmError(`입력이 너무 김: ${error.message}`, "too_long", false, { cause: error });
       }
       if (error instanceof Anthropic.APIError) {
         throw new LlmError(`API 오류 ${error.status}: ${error.message}`, "api", false, { cause: error });
@@ -90,4 +108,11 @@ export class AnthropicProvider implements LlmProvider {
       cached: false,
     };
   }
+}
+
+/** 잔액 부족·결제 문제로 거절된 경우 (400·402 응답 본문에 credit/billing이 들어 있다). */
+function isBillingError(error: unknown): error is InstanceType<typeof Anthropic.APIError> {
+  if (!(error instanceof Anthropic.APIError)) return false;
+  if (error.status !== 400 && error.status !== 402) return false;
+  return /credit|billing|balance/i.test(error.message);
 }

@@ -1,6 +1,6 @@
 {
   "name": "afterchat-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,7 +21,10 @@
     "scenario": "tsx scripts/scenario.ts",
     "check:write": "tsx --env-file=.env scripts/check-write.ts",
     "time:paste": "tsx --env-file=.env scripts/time-paste.ts",
-    "show:paste": "tsx --env-file=.env scripts/show-paste.ts"
+    "show:paste": "tsx --env-file=.env scripts/show-paste.ts",
+    "check:endpoint": "tsx scripts/endpoint-check.ts",
+    "budget:today": "tsx --env-file=.env scripts/budget-today.ts",
+    "gen:samples": "node scripts/gen-samples.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

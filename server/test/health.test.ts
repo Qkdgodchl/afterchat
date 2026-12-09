@@ -24,3 +24,23 @@ describe("GET /health", () => {
     expect(res.status).toBe(503);
   });
 });
+
+describe("POST /mcp", () => {
+  it("저장소(DB)에 닿지 못하면 MCP 클라이언트가 읽을 수 있는 503 오류를 돌려준다", async () => {
+    const db = {
+      $queryRaw: async () => [],
+      connection: {
+        findUnique: async () => {
+          throw new Error("db down");
+        },
+      },
+    } as unknown as PrismaClient;
+    const app = createApp({ db, mcp: { llm: { generate: () => Promise.reject(new Error("unused")) }, runner: {} as never, fallbackToken: "demo" } });
+    const res = await request(app)
+      .post("/mcp")
+      .set("accept", "application/json, text/event-stream")
+      .send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+    expect(res.status).toBe(503);
+    expect(res.body.error.message).toContain("저장소에 연결하지 못했습니다");
+  });
+});

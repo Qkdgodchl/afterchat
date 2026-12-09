@@ -19,11 +19,13 @@ export function createLlm(config: Config, db: PrismaClient): CachedLlm {
     effort: config.LLM_EFFORT,
     apiKey: config.ANTHROPIC_API_KEY || undefined,
     baseURL: config.LLM_BASE_URL,
+    timeoutMs: config.LLM_TIMEOUT_MS,
   });
   return new CachedLlm({
     provider,
     store: new PrismaLlmCacheStore(db),
     beforeCall: budgetGuard(db, config.LLM_DAILY_BUDGET_USD),
+    maxConcurrent: config.LLM_MAX_CONCURRENCY,
     versionOf: makeVersionOf({
       revision: config.PIPELINE_REVISION,
       provider: provider.name,
