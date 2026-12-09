@@ -73,6 +73,17 @@ describe("compactResult", () => {
     expect(JSON.parse(text).content).toMatch(/이하 .*자 생략/);
   });
 
+  it("답이 길고 인용이 많아도 공지 초안이 잘리지 않고 JSON이 깨지지 않는다", () => {
+    const notice = `[공지] 출사 지금 기준 정리\n\n정해진 것\n${"- 숙소는 게스트하우스로 변경 (12/1, 이전: 펜션으로 해요)\n".repeat(25)}`;
+    const citations = Array.from({ length: 10 }, (_, i) => ({ n: i + 1, statement: `근거 문장 ${"긴 내용 ".repeat(20)}${i}`, quote: "원문 ".repeat(30) }));
+    const answer = { question: "q", answer: "답 ".repeat(800), confident: true, citations };
+    const text = compactResult("analyze_pasted_chats", { ...paste, answer, notice });
+    expect(text.length).toBeLessThanOrEqual(COMPACT_BUDGET);
+    const o = JSON.parse(text);
+    expect(o.notice).toBe(notice);
+    expect(o.answer.citations.length).toBeGreaterThanOrEqual(1);
+  });
+
   it("공지 초안은 답 다음 맨 앞에 두고, 아무리 길어도 자르지 않는다", () => {
     const notice = `[공지] 출사 지금 기준 정리\n\n정해진 것\n${"- 숙소는 게스트하우스로 변경 (12/1)\n".repeat(40)}`;
     const text = compactResult("analyze_pasted_chats", { ...paste, answer: { question: "q", answer: "a", confident: true, citations: [] }, notice });

@@ -73,7 +73,7 @@ describe("공지 초안", () => {
   it("서로 어긋나는 결정은 따로 '확인이 필요한 것'으로 적는다", () => {
     const rel: Relation = { from: "p1", to: "p2", type: "CONTRADICTS", fromClaim: "p1#1", toClaim: "p2#1", rationale: "다름", confidence: 0.9, evidence: [] };
     const ix = graph({ claims: [claim("p1#1", "p1", "DECISION", "iOS 먼저 출시"), claim("p2#1", "p2", "DECISION", "안드로이드 먼저 출시")], relations: [rel] });
-    expect(buildNotice(ix)).toContain('확인이 필요한 것\n- "iOS 먼저 출시"와 "안드로이드 먼저 출시"가 서로 다릅니다');
+    expect(buildNotice(ix)).toContain('확인이 필요한 것\n- 서로 다름: "iOS 먼저 출시" / "안드로이드 먼저 출시"');
   });
 
   it("정리할 것이 없으면 null", () => {
@@ -98,6 +98,15 @@ describe("공지 초안", () => {
     expect(text).toMatch(/- 그 밖에 \d+개/);
     const shown = text.split("\n").filter((l) => l.startsWith("- 결정 문장")).length;
     expect(shown + Number(/그 밖에 (\d+)개/.exec(text)![1])).toBe(40);
+  });
+
+  it("기록 문장이 아주 길어도 줄 중간에서 자르지 않고 끝맺음 줄을 남긴다", () => {
+    const long = (i: number) => `참여자${i + 10}이 말한 ${"아주 긴 결정 문장 ".repeat(20)}${i}`;
+    const claims = Array.from({ length: 8 }, (_, i) => claim(`c${i}`, "p1", "DECISION", long(i)));
+    const text = buildNotice(graph({ claims }))!;
+    expect(text.length).toBeLessThanOrEqual(NOTICE_LIMITS.maxChars);
+    expect(text.endsWith("※ 대화에서 정리한 내용입니다. 틀린 곳이 있으면 알려 주세요.")).toBe(true);
+    for (const line of text.split("\n").filter((l) => l.startsWith("- 참여자"))) expect(line).toMatch(/ \d+( \(.*\))?$/);
   });
 
   it("같은 분석이면 같은 글 (서버 시간대와 무관)", () => {
