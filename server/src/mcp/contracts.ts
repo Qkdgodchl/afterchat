@@ -233,6 +233,10 @@ export const AnalyzePastedChatsOutput = z.object({
   open: z.array(ClaimRefSchema).describe("아직 열린 질문과 할 일"),
   resolved: z.array(z.object({ claim: ClaimRefSchema, resolvedBy: ClaimRefSchema })),
   notes: z.array(z.string()).describe("잘린 대화, 읽지 못한 줄 같은 안내"),
+  notice: z
+    .string()
+    .nullable()
+    .describe("단톡방에 그대로 올릴 공지 초안 (정해진 것, 확인이 필요한 것, 아직 안 정한 것, 맡은 일). 분석 결과로만 만들어 같은 입력이면 같은 글. 정리할 것이 없으면 null"),
   wikiDrafts: z
     .array(z.object({ title: z.string(), content: z.string().describe("마크다운") }))
     .describe("흐름마다 위키 문서 초안. 보관함에 쌓아 쓰면 이 초안이 승인 대기 제안으로 올라온다"),

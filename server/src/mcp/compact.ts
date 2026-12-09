@@ -14,6 +14,9 @@
 /** 압축 응답의 최대 길이 (글자) */
 export const COMPACT_BUDGET = 4_500;
 
+/** 길이가 넘쳐도 자르지 않는 문자열 필드 */
+const KEEP_WHOLE = new Set(["notice"]);
+
 interface Plan {
   /** 앞에 둘 키 순서. 나머지 키는 뒤에 원래 순서대로 */
   order: string[];
@@ -25,10 +28,10 @@ interface Plan {
 
 const PLANS: Record<string, Plan> = {
   analyze_pasted_chats: {
-    order: ["answer", "notes", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "wikiDrafts", "conversations", "relations"],
-    // 해결된 항목은 위키 초안의 "해결된 것"에도 있으므로 초안보다 먼저 덜어 낸다.
-    trim: ["relations", "conversations", "resolved", "wikiDrafts", "open", "decisions"],
-    drop: ["stored"],
+    order: ["answer", "notice", "notes", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "conversations", "relations"],
+    trim: ["relations", "conversations", "resolved", "open", "decisions"],
+    // 위키 초안은 결정·열린 항목과 같은 내용의 긴 글이라 압축 예산을 먹는다. 단톡방용으로는 공지 초안(notice)이 대신한다.
+    drop: ["stored", "wikiDrafts"],
   },
   get_conversation_map: {
     order: ["flows", "unlinkedConversations", "relationCounts", "relations", "conversations"],
@@ -106,10 +109,10 @@ export function compactResult(tool: string, data: unknown, budget = COMPACT_BUDG
     }
     if (text().length <= budget) break;
   }
-  // 목록을 다 덜어도 넘치면(긴 위키 본문 등) 긴 문자열 필드를 자른다.
+  // 목록을 다 덜어도 넘치면(긴 위키 본문 등) 긴 문자열 필드를 자른다. 공지 초안은 그대로 옮겨 쓰는 글이라 자르지 않는다.
   if (text().length > budget) {
     const longest = Object.keys(body)
-      .filter((k) => typeof body[k] === "string")
+      .filter((k) => typeof body[k] === "string" && !KEEP_WHOLE.has(k))
       .sort((a, b) => body[b].length - body[a].length)[0];
     if (longest) {
       const over = text().length - budget + 40;

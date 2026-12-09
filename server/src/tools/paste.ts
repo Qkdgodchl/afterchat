@@ -6,6 +6,7 @@ import { speakerOf } from "../engine/text.js";
 import { PASTE_LIMITS, type AnalyzePastedChatsInput, type AnalyzePastedChatsOutput } from "../mcp/contracts.js";
 import { GraphIndex, type GraphConversation } from "../views/graph.js";
 import { answerPasted } from "../views/answer.js";
+import { buildNotice } from "../views/notice.js";
 import { conflicts, decisions, openThreads, resolved } from "../views/summary.js";
 import { buildPage } from "../wiki/page.js";
 import { restoreNames, toAliases } from "./names.js";
@@ -60,6 +61,8 @@ export async function analyzePastedChats(
     open: openThreads(ix),
     resolved: resolved(ix),
     notes,
+    // 단톡방에 그대로 올릴 공지 초안 (LLM 없이 분석 결과로 만든다)
+    notice: buildNotice(ix),
     // 붙여 넣은 대화는 저장하지 않으므로 인용 번호 대신 본문만 준다 (근거는 decisions·open 등의 evidence에 있다)
     wikiDrafts: result.flows
       .map((f) => buildPage(ix, f.id))

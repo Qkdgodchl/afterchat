@@ -36,7 +36,7 @@ const paste = {
 };
 
 describe("compactResult", () => {
-  it("상한 안에 들고, 결정·열린 질문·위키 초안을 관계보다 먼저 남긴다", () => {
+  it("상한 안에 들고, 결정·열린 질문을 관계보다 먼저 남기며 위키 초안은 뺀다 (공지 초안이 대신함)", () => {
     const text = compactResult("analyze_pasted_chats", paste);
     expect(text.length).toBeLessThanOrEqual(COMPACT_BUDGET);
     const o = JSON.parse(text);
@@ -49,7 +49,7 @@ describe("compactResult", () => {
     });
     expect(o.decisions[0].history[0].status).toBe("SUPERSEDED");
     expect(o.open).toHaveLength(1);
-    expect(o.wikiDrafts).toHaveLength(1);
+    expect(o.wikiDrafts).toBeUndefined();
     expect(o.relationCounts).toEqual({ SUPERSEDES: 15, SAME_PROJECT: 15 });
     expect(o.생략.relations).toMatch(/^대화 사이 관계.* [1-9][0-9]*개 /);
     expect(o.stored).toBeUndefined();
@@ -71,5 +71,13 @@ describe("compactResult", () => {
     const text = compactResult("get_page", { id: "p", title: "t", version: 1, summary: "s", content: "가".repeat(10_000), flowId: null, citations: [] });
     expect(text.length).toBeLessThanOrEqual(COMPACT_BUDGET + 200);
     expect(JSON.parse(text).content).toMatch(/이하 .*자 생략/);
+  });
+
+  it("공지 초안은 답 다음 맨 앞에 두고, 아무리 길어도 자르지 않는다", () => {
+    const notice = `[공지] 출사 지금 기준 정리\n\n정해진 것\n${"- 숙소는 게스트하우스로 변경 (12/1)\n".repeat(40)}`;
+    const text = compactResult("analyze_pasted_chats", { ...paste, answer: { question: "q", answer: "a", confident: true, citations: [] }, notice });
+    const o = JSON.parse(text);
+    expect(Object.keys(o).slice(0, 2)).toEqual(["answer", "notice"]);
+    expect(o.notice).toBe(notice);
   });
 });
