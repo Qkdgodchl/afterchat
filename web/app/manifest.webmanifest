@@ -1,0 +1,17 @@
+{
+  "name": "Afterchat",
+  "short_name": "Afterchat",
+  "description": "AI와 나눈 대화와 단톡방에 흩어진 관심과 결정을 원문 근거와 함께 보여 주는 앱 (공모전 서비스 예시)",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#26483e",
+  "theme_color": "#26483e",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

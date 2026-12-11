@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { kstDate } from "../src/engine/text.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
@@ -27,25 +28,25 @@ async function main() {
   // 인자는 docs/agent-prompt.md(v2)의 인자 규칙대로 에이전트가 넘길 값과 똑같이 둔다 (그래야 이 스크립트가 캐시 예열도 된다).
   // 기획서 시나리오 번호(docs/contest/scenarios.json)를 앞에 적었다.
   const steps: [string, string, Record<string, unknown>][] = [
-    ["S1-paste. 기억 찾기", "analyze_pasted_chats", { text: trip, question: "회비 얼마로 하기로 했어?" }],
+    ["S7-paste. 기억 찾기", "analyze_pasted_chats", { text: trip, question: "회비 얼마로 하기로 했어?" }],
     ["1. 단톡방 붙여 넣기", "analyze_pasted_chats", { text: paste }],
-    ["S3. 붙여 넣은 팀플 단톡방에 묻기", "analyze_pasted_chats", { text: paste, question: "DB 뭐로 하기로 했지?" }],
+    ["S8. 붙여 넣은 팀플 단톡방에 묻기", "analyze_pasted_chats", { text: paste, question: "DB 뭐로 하기로 했지?" }],
     ["2. 전체 현황", "get_analysis_status", {}],
     ["2. 관계도", "get_conversation_map", {}],
-    ["S4. 송년회 회비", "ask_wiki", { question: "동기 송년회 회비 얼마로 정했지?" }],
-    ["S5. 송년회 장소 흐름", "trace_topic", { topic: "송년회 장소" }],
-    ["S6. 가격 정책 흐름", "trace_topic", { topic: "독서 앱 가격 정책" }],
+    ["S5. 송년회 회비", "ask_wiki", { question: "동기 송년회 회비 얼마로 정했지?" }],
+    ["송년회 장소 흐름 (기획서에서 뺌)", "trace_topic", { topic: "송년회 장소" }],
+    ["S3. 가격 정책 흐름", "trace_topic", { topic: "독서 앱 가격 정책" }],
     ["4. 안 풀린 질문", "list_open_threads", {}],
-    ["S7. 새 계획과 과거 결정", "find_related", { text: "독서 앱을 안드로이드부터 출시하려는데 괜찮을까?" }],
+    ["S4. 새 계획과 과거 결정", "find_related", { text: "독서 앱을 안드로이드부터 출시하려는데 괜찮을까?" }],
     ["6. 근거 답변", "ask_wiki", { question: "독서 앱 결제는 어떻게 하기로 했지?" }],
     ["7. 위키 문서", "get_page", { title: "책갈피 독서 앱" }],
   ];
-  // --v2: 예시 단톡방 이름·원문 주소(서버 0.2.0~)까지 확인. 인자는 지시문 v2대로 (S1은 질문 문장 전체, S2는 질문 없음)
+  // --v2: 예시 단톡방 이름·원문 주소(서버 0.2.0~)까지 확인. 인자는 지시문 v2대로 (S7은 질문 문장 전체, S10은 질문 없음)
   if (process.argv.includes("--v2") || process.argv.includes("--url-source")) {
     steps.unshift(
-      ["S1. 예시 단톡방에 회비 묻기", "analyze_pasted_chats", { text: "sample:club-trip", question: "예시 동아리 단톡방에서 회비 얼마로 하기로 했어?" }],
-      ["S2. 예시 단톡방 전체 정리", "analyze_pasted_chats", { text: "sample:club-trip" }],
-      ["S1-url. 주소로 회비 묻기", "analyze_pasted_chats", { text: "https://raw.githubusercontent.com/Qkdgodchl/afterchat/main/fixtures/paste/club-trip.txt", question: "이 단톡방에서 회비 얼마로 하기로 했어?" }],
+      ["S7. 예시 단톡방에 회비 묻기", "analyze_pasted_chats", { text: "sample:club-trip", question: "예시 동아리 단톡방에서 회비 얼마로 하기로 했어?" }],
+      ["S10. 예시 단톡방 전체 정리", "analyze_pasted_chats", { text: "sample:club-trip" }],
+      ["S7-url. 주소로 회비 묻기", "analyze_pasted_chats", { text: "https://raw.githubusercontent.com/Qkdgodchl/afterchat/main/fixtures/paste/club-trip.txt", question: "이 단톡방에서 회비 얼마로 하기로 했어?" }],
     );
   }
 
@@ -102,7 +103,7 @@ function summarize(name: string, b: any): string {
     case "get_conversation_map":
       return `흐름: ${b.flows.map((f: any) => `${f.title}(${f.conversationCount})`).join(", ")} / 관계 ${b.relations.length}개 / 무관 대화 ${b.unlinkedConversations}개`;
     case "trace_topic":
-      return [`현재: ${b.current ? claim(b.current) : "없음"}`, ...b.timeline.map((t: any) => `- ${t.at?.slice(0, 10)} ${t.change ?? ""} ${t.claim.statement}`)].join("\n");
+      return [`현재: ${b.current ? claim(b.current) : "없음"}`, ...b.timeline.map((t: any) => `- ${t.at ? kstDate(new Date(t.at)) : ""} ${t.change ?? ""} ${t.claim.statement}`)].join("\n");
     case "list_open_threads":
       return [...b.open.map((c: any) => `- ${claim(c)}`), `최근 해결 ${b.recentlyResolved.length}건`].join("\n");
     case "find_related":

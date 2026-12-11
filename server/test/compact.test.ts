@@ -92,3 +92,13 @@ describe("compactResult", () => {
     expect(o.notice).toBe(notice);
   });
 });
+
+describe("한국 날짜", () => {
+  it("ISO 시각은 한국 날짜로 줄인다 (한국 오전 9시 전 대화가 하루 앞당겨지지 않는다)", () => {
+    const map = { flows: [{ id: "f1", title: "책갈피", conversationCount: 2, firstAt: "2026-09-02T23:30:00.000Z", lastAt: "2026-11-28T03:00:00.000Z" }] };
+    const out = compactResult("get_conversation_map", map);
+    expect(out).toContain("2026-09-03");
+    expect(out).not.toContain("2026-09-02");
+    expect(out).toContain("2026-11-28");
+  });
+});

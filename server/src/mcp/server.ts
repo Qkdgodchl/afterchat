@@ -101,7 +101,7 @@ async function graphOf(db: PrismaClient, caller: Caller): Promise<GraphIndex> {
   return ix;
 }
 
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.2.1";
 
 /** 실패 문구. 심사위원·사용자에게 그대로 보이므로 무엇이 안 됐고 무엇은 계속 되는지를 적는다. */
 export const FAIL_MESSAGES = {

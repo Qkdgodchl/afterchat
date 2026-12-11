@@ -1,4 +1,4 @@
-// Afterchat 결과 화면. data/afterchat.js(배포된 서버의 실제 결과)를 읽어 그린다.
+// Afterchat 결과 화면. data/afterchat.js(서버의 실제 결과, meta.from에 어디서 만들었는지)를 읽어 그린다.
 // 데이터의 문자열은 모두 textContent로만 넣는다 (innerHTML을 쓰지 않는다). 외부로 요청을 보내지 않는다.
 "use strict";
 
@@ -87,8 +87,8 @@
     const x = new Map(convs.map((c, i) => [c.id, convs.length > 1 ? pad + step * i : W / 2]));
     const svg = s("svg", { class: "timeline", viewBox: `0 0 ${W} 168`, role: "img", "aria-label": "대화 사이 관계를 시간순으로 그린 그림" });
     svg.append(s("line", { class: "base", x1: pad - 10, x2: W - pad + 10, y1: base, y2: base }));
-    // 같은 일 관계를 먼저 깔고, 의미 있는 관계를 위에 그린다
-    const order = (r) => (r.type === "SAME_PROJECT" ? 0 : 1);
+    // 같은 일·이어감 관계를 먼저 깔고, 의미 있는 관계를 위에, 결정 변경을 맨 위에 그린다
+    const order = (r) => ({ SAME_PROJECT: 0, CONTINUES: 1, SUPERSEDES: 3 })[r.type] ?? 2;
     const pos = new Map(convs.map((c, i) => [c.id, i]));
     for (const r of [...relations].sort((a, b) => order(a) - order(b))) {
       const x1 = x.get(r.from.id);
@@ -333,7 +333,8 @@
       return;
     }
     const when = kst(data.meta.generatedAt, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).map((x) => x.value).join("");
-    meta.textContent = data.meta.source === "real" ? `배포된 Afterchat 서버(${data.meta.serverVersion})의 실제 분석 결과 · ${when} 기준` : `개발용 데이터 · ${when}`;
+    const local = /localhost|127\.0\.0\.1/.test(data.meta.from || "");
+    meta.textContent = data.meta.source === "real" ? `${local ? "로컬에서 띄운" : "배포된"} Afterchat 서버(${data.meta.serverVersion})의 실제 분석 결과 (실제 Claude) · ${when} 기준` : `개발용 데이터 · ${when}`;
     if (data.meta.source !== "real") {
       banner.hidden = false;
       banner.textContent = "개발용 예시 데이터입니다 (규칙 기반 가짜 LLM). 실제 분석 결과가 아닙니다.";

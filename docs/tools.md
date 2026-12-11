@@ -38,6 +38,7 @@
 빌더 에이전트는 도구 응답의 앞부분(약 5천 자)만 모델에 넣는다 (12/5 Playground에서 확인. 에이전트 하네스의 "도구 결과 상한"을 6만으로 올려도 같았다). 그래서 서버는 기본으로 **4,500자 이내의 압축 텍스트**를 돌려준다 (`server/src/mcp/compact.ts`).
 
 - 내부 id(흐름 id 제외), 확신도, ISO 시각, 출처 종류를 뺀다. 대화 참조는 "제목 (월/일)", 근거는 첫 인용 하나.
+- 날짜는 한국 날짜(YYYY-MM-DD)로 줄인다 (서버 0.2.1. 이전에는 UTC 날짜를 잘라 한국 오전 9시 전 대화가 하루 앞당겨졌다).
 - 도구마다 중요한 항목을 앞에 둔다. 넘치면 덜 중요한 목록의 뒤쪽부터 덜어 내고 개수를 `생략`에 남긴다.
   - 즉석 분석: 답 → 공지 초안 → 결정 → 열린 질문 → 모순 순으로 남기고, 관계 목록·대화 목록·해결된 항목부터 덜어 낸다. 위키 초안은 압축 응답에 넣지 않는다 (서버 0.2.0). 관계 유형별 개수는 `relationCounts`로 항상 남긴다.
   - 관계도: 결정 변경·모순·해결 관계를 같은 프로젝트 관계보다 먼저 남긴다.
@@ -177,16 +178,18 @@
 
 | 시나리오 | 입력 | 도구 (인자) |
 |---|---|---|
-| S1 | "예시 동아리 단톡방에서 회비 얼마로 하기로 했어?" | `analyze_pasted_chats` (text=`sample:club-trip`, question=문장 전체) |
-| S2 | "예시 동아리 단톡방에서 정한 거, 바뀐 거, 아직 안 정한 거 정리해줘" | `analyze_pasted_chats` (text=`sample:club-trip`) |
-| S3 | 팀플 단톡방 원문(`fixtures/paste/team-chat.txt`) + "DB 뭐로 하기로 했지?" | `analyze_pasted_chats` (text=원문, question) |
-| S4 | "동기 송년회 회비 얼마로 정했지?" | `ask_wiki` |
-| S5 | "송년회 장소가 어떻게 바뀌었어?" | `trace_topic` (topic="송년회 장소") |
-| S6 | "독서 앱 가격 정책이 어떻게 바뀌었어?" | `trace_topic` (topic="독서 앱 가격 정책") |
-| S7 | "독서 앱을 안드로이드부터 출시하려는데 괜찮을까?" | `find_related` (conflicts) |
-| S8 | "안녕, 뭘 할 수 있어?" | 도구 없음 (고정 안내문) |
+| S1 | "요즘 내가 관심 가졌던 것들 한번 정리해줘" | `get_conversation_map` (인자 없음) |
+| S2 | "한동안 관심 있다가 흐지부지된 거 있어?" | `list_open_threads` (인자 없음) |
+| S3 | "독서 앱 가격 정책이 어떻게 바뀌었어?" | `trace_topic` (topic="독서 앱 가격 정책") |
+| S4 | "독서 앱을 안드로이드부터 출시하려는데 괜찮을까?" | `find_related` (conflicts) |
+| S5 | "동기 송년회 회비 얼마로 정했지?" | `ask_wiki` |
+| S6 | AI 대화 원문(`fixtures/paste/ai-workout.txt`) + "운동 일정 지금 어떻게 돼?" | `analyze_pasted_chats` (text=원문, question) |
+| S7 | "예시 동아리 단톡방에서 회비 얼마로 하기로 했어?" | `analyze_pasted_chats` (text=`sample:club-trip`, question=문장 전체) |
+| S8 | 팀플 단톡방 원문(`fixtures/paste/team-chat.txt`) + "DB 뭐로 하기로 했지?" | `analyze_pasted_chats` (text=원문, question) |
 | S9 | "예시 동아리 단톡방 내용으로 단톡방에 올릴 공지 써줘" | `analyze_pasted_chats` (text=`sample:club-trip`, question 없음) → `notice`를 그대로 |
+| S10 | "예시 동아리 단톡방에서 정한 거, 바뀐 거, 아직 안 정한 거 정리해줘" | `analyze_pasted_chats` (text=`sample:club-trip`) |
+| S11 | "안녕, 뭘 할 수 있어?" | 도구 없음 (고정 안내문) |
 
-S1·S2·S9는 서버 0.2.0(예시 단톡방 이름, 공지 초안)이 필요하다. 0.1.x로 제출하면 S1-paste(원문 붙여 넣기)를 쓴다. 모두 `read`/`stateless`라 몇 번을 반복해도 보관함이 바뀌지 않는다.
+S7·S9·S10·S7-url은 서버 0.2.0 이상(예시 단톡방 이름, 공지 초안), S1·S6은 0.2.1(한국 날짜), S1·S2는 지시문 v2.2가 필요하다 (`scenarios.json`의 `needs`). 0.1.x로 제출하면 S7-paste(원문 붙여 넣기)를 쓴다. 모두 `read`/`stateless`라 몇 번을 반복해도 보관함이 바뀌지 않는다. 번호는 설계 0004에서 기획서 순서(관심 흐름 → 내 대화 → 단톡방)에 맞춰 새로 매겼다. 12/11 저녁 이전의 `endpoint-results` 파일은 옛 번호다.
 
 위키 제안 **승인**(`decide_proposal`)과 대화 저장은 보관함을 바꾸므로 운영 엔드포인트에서 하지 않는다. 공모전 기획서와 시연 영상에도 넣지 않는다 (심사위원이 엔드포인트로 확인할 수 없는 기능은 "기획과 실행의 일치"에서 불리하다).

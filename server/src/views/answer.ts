@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { EngineLlm } from "../engine/llm.js";
-import { speakerOf } from "../engine/text.js";
+import { speakerOf, kstDate } from "../engine/text.js";
 import { bigrams, coverage, wordCoverage, type GraphIndex } from "./graph.js";
 
 export const AnswerOutput = z.object({
@@ -82,7 +82,10 @@ async function answer(ix: GraphIndex, llm: EngineLlm, question: string, opts: { 
   const messages = all.filter((x) => keep.has(`${x.conv.id}:${x.i}`) && !claimed.has(`${x.conv.id}:${x.m.seq}`)).slice(0, MAX_MESSAGES);
 
   type Item = { conversationId: string; seq: number; line: string; role: string; quote: string };
-  const dateOf = (id: string) => ix.conv.get(id)?.startedAt?.toISOString().slice(0, 10) ?? "날짜 없음";
+  const dateOf = (id: string) => {
+    const at = ix.conv.get(id)?.startedAt;
+    return at ? kstDate(at) : "날짜 없음";
+  };
   // 붙여 넣은 대화는 제목이 방 이름+날짜라 생략하고, 보관함은 대화 제목을 붙인다.
   const titled = (id: string) => (opts.system === ARCHIVE_ANSWER_SYSTEM ? `, "${ix.conv.get(id)?.title ?? id}"` : "");
   const items: Item[] = [

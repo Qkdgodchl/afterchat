@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Afterchat 앱 (서비스 예시)</title>
+  <meta name="description" content="Afterchat 에이전트로 만들 수 있는 서비스 예시. AI와 나눈 대화와 단톡방에 흩어진 관심과 결정을 원문 근거와 함께 보여 주는 앱 화면입니다.">
+  <meta name="theme-color" content="#26483e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Afterchat">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="../data/afterchat.js" defer></script>
+  <script src="answers.js" defer></script>
+  <script type="module" src="vendor/glassy-liquid/glassy-liquid.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <glass-scene id="scene" src="img/bg.jpg">
+    <div class="shell">
+      <header class="head" id="head">
+        <p class="eyebrow"><span class="brand">Afterchat</span> <span class="tag">서비스 예시</span></p>
+        <h1 id="title">관심 지도</h1>
+        <p class="sub" id="sub"></p>
+      </header>
+      <main class="view" id="view" tabindex="-1">
+        <p class="empty">결과를 불러오는 중입니다.</p>
+      </main>
+    </div>
+    <glass-progressive-blur class="edge-top" edge="top" size="72" blur="10"></glass-progressive-blur>
+    <nav class="tabs" aria-label="화면 고르기">
+      <glass-tab-bar id="tabs" value="map">
+        <glass-tab value="map"><span class="ti" aria-hidden="true">◉</span><span>지도</span></glass-tab>
+        <glass-tab value="dormant"><span class="ti" aria-hidden="true">◔</span><span>멈춘 것</span></glass-tab>
+        <glass-tab value="chats"><span class="ti" aria-hidden="true">☰</span><span>단톡방</span></glass-tab>
+        <glass-tab value="ask"><span class="ti" aria-hidden="true">?</span><span>물어보기</span></glass-tab>
+      </glass-tab-bar>
+    </nav>
+    <glass-sheet id="sheet" detents="medium large" aria-label="자세히 보기">
+      <div class="sheet-body" id="sheet-body"></div>
+    </glass-sheet>
+  </glass-scene>
+  <noscript><p class="empty">이 화면은 자바스크립트가 필요합니다.</p></noscript>
+</body>
+</html>

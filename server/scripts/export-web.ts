@@ -5,7 +5,7 @@
  *     npm run export:web -- --url=https://<MCP 서버 주소>/mcp   (토큰 없이 데모 연결로 부른다)
  *     → web/data/afterchat.js  (source=real, 커밋한다)
  *     운영 엔드포인트와 같은 서버·같은 캐시의 결과라 화면과 엔드포인트가 어긋나지 않는다.
- *     예시 단톡방은 캐시가 있으면 비용 0이다 (S1·S2를 이미 돌렸으면 캐시가 있다). 데모 보관함은 LLM을 부르지 않는다.
+ *     예시 단톡방은 캐시가 있으면 비용 0이다 (시나리오 S7·S10을 이미 돌렸으면 캐시가 있다). 데모 보관함은 LLM을 부르지 않는다.
  *
  *   개발용 데이터 (화면 확인용): 규칙 기반 가짜 LLM으로 같은 엔진을 돌린다. DB·키가 필요 없다.
  *     npm run export:web -- --dev
@@ -80,7 +80,7 @@ async function main() {
   const json = JSON.stringify(data);
   // <script>로 싣는 파일이라 문자열 안의 "</script" 같은 조각이 HTML로 읽히지 않게 막는다.
   const safe = json.replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-  await writeFile(file, `// ${dev ? "개발용 예시 데이터 (가짜 LLM). 실제 분석 결과가 아니다." : "배포된 Afterchat MCP 서버의 실제 결과."} 만든 시각 ${data.meta.generatedAt}\nwindow.AFTERCHAT = ${safe};\n`);
+  await writeFile(file, `// ${dev ? "개발용 예시 데이터 (가짜 LLM). 실제 분석 결과가 아니다." : `Afterchat MCP 서버(${data.meta.from})의 실제 결과.`} 만든 시각 ${data.meta.generatedAt}\nwindow.AFTERCHAT = ${safe};\n`);
   console.log(`${file} (${(json.length / 1024).toFixed(0)}KB, 세트 ${sets.length}개, source=${data.meta.source})`);
 }
 

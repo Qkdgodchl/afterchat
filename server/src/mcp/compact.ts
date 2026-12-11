@@ -10,6 +10,7 @@
  * 결정적이라 같은 입력이면 같은 응답이 된다.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { kstDate } from "../engine/text.js";
 
 /** 압축 응답의 최대 길이 (글자) */
 export const COMPACT_BUDGET = 4_500;
@@ -196,9 +197,12 @@ function label(c: any): string {
   return `${title} (${kst.getUTCMonth() + 1}/${kst.getUTCDate()})`;
 }
 
-/** ISO 시각은 날짜만 남긴다. */
+/** ISO 시각은 한국 날짜만 남긴다 (UTC 날짜를 그대로 자르면 한국 오전 9시 전 대화가 하루 앞당겨진다). */
 function shortDate(s: string): string {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) ? s.slice(0, 10) : s;
+  // 시각 하나로만 된 문자열(ISO, 시간대 표시 있음)만 바꾼다. 인용문이 날짜로 시작해도 건드리지 않는다
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return s;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 10) : kstDate(d);
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
