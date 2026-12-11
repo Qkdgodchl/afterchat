@@ -1,6 +1,7 @@
 import { ClaimTypeSchema, RelationTypeSchema } from "../mcp/contracts.js";
 import type { ClaimType, RelationType } from "../engine/types.js";
 import type { GraphIndex } from "./graph.js";
+import { mapText } from "./text-art.js";
 
 export function conversationMap(ix: GraphIndex, flowId?: string, types?: RelationType[]) {
   const inFlow = (id: string) => !flowId || ix.flowOf.get(id) === flowId;
@@ -9,6 +10,7 @@ export function conversationMap(ix: GraphIndex, flowId?: string, types?: Relatio
   const convIds = [...ix.conv.keys()].filter(inFlow).sort(ix.byTime);
   const flows = ix.g.flows.filter((f) => !flowId || f.id === flowId);
   return {
+    mapText: mapText(ix, flowId),
     flows: flows.map((f) => {
       const first = ix.conv.get(f.conversationIds[0]!);
       const last = ix.conv.get(f.conversationIds.at(-1)!);

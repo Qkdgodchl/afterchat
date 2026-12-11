@@ -17,6 +17,7 @@ import { GraphIndex } from "../views/graph.js";
 import { analysisSummary, conversationMap } from "../views/map.js";
 import { findRelated } from "../views/related.js";
 import { openThreads, resolved } from "../views/summary.js";
+import { schedule } from "../views/schedule.js";
 import { traceTopic } from "../views/trace.js";
 import { decideProposal, getPage, listProposals, WikiError } from "../wiki/store.js";
 import type { Bundle } from "../offline/bundle.js";
@@ -53,6 +54,9 @@ const DESCRIPTIONS = {
     "사용자가 지금 하려는 이야기나 새 계획과 이어지는 과거 대화를 찾을 때 쓴다. 새 계획·결정이 과거 결정과 충돌하는지 확인할 때도 쓴다. 충돌하는 과거 결정은 conflicts로 돌려준다.",
   ask_wiki: "보관된 대화 기록을 근거로 질문에 답할 때 쓴다 (예: '인앱결제 어떻게 하기로 했지?'). 답변의 [1], [2]는 원문 인용과 대응한다.",
   list_open_threads: "아직 결론이 나지 않은 질문과 할 일, 그리고 최근 다른 대화에서 해결된 항목을 볼 때 쓴다.",
+  list_schedule:
+    "대화에 나온 약속·마감·출발일 같은 날짜를 날짜순으로 볼 때 쓴다 ('다가오는 일정', '언제까지 뭐 해야 해?', '이번 달 약속'). " +
+    "대화의 마지막 날짜(asOf)를 기준으로 다가오는 것(upcoming)과 지난 것(past)으로 나누고, 기한이 지났는데 끝났다는 기록이 없는 할 일은 overdue로 표시한다. 오늘 날짜를 기준으로 나누지 않는다.",
   capture_conversation:
     "사용자가 지금 나눈 대화를 보관함에 저장해 달라고 할 때만 쓴다. 역할(user/assistant)과 내용을 원문 그대로 넣는다. 저장된 대화는 사용자가 forget_conversation으로 지울 때까지 보관된다. " +
     "저장 뒤 관계 분석이 뒤에서 예약되며, 결과는 get_analysis_status로 확인한다.",
@@ -149,7 +153,7 @@ function runnerOf(deps: McpDeps): AnalysisRunner {
 /** 번들 모드에서 모든 요청을 받는 읽기 전용 데모 보관함 */
 export const BUNDLE_CALLER: Caller = { connectionId: "bundle", userId: "bundle", workspaceId: "demo", readOnly: true, autoCapture: false };
 
-export const SERVER_VERSION = "0.3.1";
+export const SERVER_VERSION = "0.3.2";
 
 /** 실패 문구. 심사위원·사용자에게 그대로 보이므로 무엇이 안 됐고 무엇은 계속 되는지를 적는다. */
 export const FAIL_MESSAGES = {
@@ -264,6 +268,8 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
     const ix = await graphOf(deps, caller);
     return { open: openThreads(ix, args.types, args.flowId), recentlyResolved: resolved(ix).slice(0, 10) };
   });
+
+  tool("list_schedule", C.ListScheduleInput, C.ListScheduleOutput, async (args) => schedule(await graphOf(deps, caller), args.flowId));
 
   tool("list_proposals", C.ListProposalsInput, C.ListProposalsOutput, async (args) =>
     deps.bundle

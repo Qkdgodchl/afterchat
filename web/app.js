@@ -334,7 +334,7 @@
     }
     const when = kst(data.meta.generatedAt, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).map((x) => x.value).join("");
     const local = /localhost|127\.0\.0\.1/.test(data.meta.from || "");
-    meta.textContent = data.meta.source === "real" ? `${local ? "로컬에서 띄운" : "배포된"} Afterchat 서버(${data.meta.serverVersion})의 실제 분석 결과 (실제 Claude) · ${when} 기준` : `개발용 데이터 · ${when}`;
+    meta.textContent = data.meta.source === "real" ? `${local ? "로컬에서 띄운" : "배포된"} Afterchat 서버(${data.meta.serverVersion})의 결과 (데모와 예시 단톡방은 Claude로 미리 분석) · ${when} 기준` : `개발용 데이터 · ${when}`;
     if (data.meta.source !== "real") {
       banner.hidden = false;
       banner.textContent = "개발용 예시 데이터입니다 (규칙 기반 가짜 LLM). 실제 분석 결과가 아닙니다.";

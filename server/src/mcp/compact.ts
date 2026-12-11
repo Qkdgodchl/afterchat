@@ -16,7 +16,7 @@ import { kstDate } from "../engine/text.js";
 export const COMPACT_BUDGET = 4_500;
 
 /** 길이가 넘쳐도 자르지 않는 문자열 필드 */
-const KEEP_WHOLE = new Set(["notice"]);
+const KEEP_WHOLE = new Set(["notice", "mapText", "timelineText"]);
 
 interface Plan {
   /** 앞에 둘 키 순서. 나머지 키는 뒤에 원래 순서대로 */
@@ -29,16 +29,17 @@ interface Plan {
 
 const PLANS: Record<string, Plan> = {
   analyze_pasted_chats: {
-    order: ["answer", "notice", "notes", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "conversations", "relations"],
+    order: ["answer", "notice", "notes", "schedule", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "conversations", "relations"],
     trim: ["relations", "conversations", "resolved", "open", "decisions", "conflicts", "flows"],
     // 위키 초안은 결정·열린 항목과 같은 내용의 긴 글이라 압축 예산을 먹는다. 단톡방용으로는 공지 초안(notice)이 대신한다.
     drop: ["stored", "wikiDrafts"],
   },
   get_conversation_map: {
-    order: ["flows", "unlinkedConversations", "relationCounts", "relations", "conversations"],
+    order: ["mapText", "flows", "unlinkedConversations", "relationCounts", "relations", "conversations"],
     trim: ["conversations", "relations", "flows"],
   },
-  trace_topic: { order: ["topic", "current", "timeline"], trim: ["timeline"] },
+  trace_topic: { order: ["topic", "current", "timelineText", "timeline"], trim: ["timeline"] },
+  list_schedule: { order: ["asOf", "upcoming", "past"], trim: ["past", "upcoming"] },
   find_related: { order: ["conflicts", "related"], trim: ["related", "conflicts"] },
   list_open_threads: { order: ["open", "recentlyResolved"], trim: ["recentlyResolved", "open"] },
   ask_wiki: { order: ["answer", "confident", "citations"], trim: ["citations"] },
@@ -56,6 +57,8 @@ const OMITTED_LABEL: Record<string, string> = {
   open: "아직 안 풀린 항목",
   resolved: "해결된 항목",
   recentlyResolved: "최근 해결된 항목",
+  upcoming: "다가오는 일정",
+  past: "지난 일정",
   wikiDrafts: "위키 초안",
   timeline: "타임라인 항목",
   related: "관련 대화",

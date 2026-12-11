@@ -124,6 +124,9 @@ export const FlowSummarySchema = z.object({
   lastAt: z.string().nullable(),
 });
 export const GetConversationMapOutput = z.object({
+  mapText: z
+    .string()
+    .describe("관계도를 글자로 그린 것 (흐름별 대화 수·관계 수·지금 결정·안 풀린 것, flowId가 있으면 그 흐름의 대화와 앞 대화와의 관계). 답에 코드 블록으로 그대로 옮긴다"),
   flows: z.array(FlowSummarySchema),
   conversations: z.array(ConversationRefSchema.extend({ flowId: z.string().nullable() })),
   relations: z.array(RelationRefSchema),
@@ -136,6 +139,10 @@ export const TraceTopicInput = z.object({
 export const TraceTopicOutput = z.object({
   topic: z.string(),
   current: ClaimRefSchema.nullable().describe("지금 유효한 결정 또는 상태"),
+  timelineText: z
+    .string()
+    .nullable()
+    .describe("결정이 바뀐 순서를 글자로 그린 것 (날짜, 기록, 바뀐 자리의 '↓ 결정 바뀜', 지금 결정의 '← 지금'). 답에 코드 블록으로 그대로 옮긴다"),
   timeline: z.array(
     z.object({
       at: z.string().nullable(),
@@ -188,7 +195,6 @@ export const AnalyzePastedChatsInput = z.object({
     .describe(
       "분석할 대화 원문. 카카오톡 대화 내보내기(txt·csv), ChatGPT·Claude 내보내기 JSON, " +
         "또는 '나:'/'AI:'로 시작하는 줄로 적은 대화. 대화가 여럿이면 '---' 줄로 나눈다. " +
-        "사용자가 원문 대신 공개 원문 파일 주소(raw.githubusercontent.com, gist.githubusercontent.com, github.com의 파일 주소)를 주면 그 주소 하나만 넣는다. 서버가 그 주소의 원문을 읽어 분석한다. " +
         "예시 단톡방은 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플). " +
         "첨부한 대화가 길면 질문과 관련된 날짜 구간만 골라 1만 자 안팎으로 넣는다",
     ),
@@ -198,6 +204,25 @@ export const AnalyzePastedChatsInput = z.object({
     .optional()
     .describe("붙여 넣은 대화에 대해 사용자가 물은 것 (예: '회비 얼마로 하기로 했지?'). 주면 answer에 근거와 함께 답한다. 전체 정리만 원하면 생략"),
 });
+export const ScheduleItemSchema = z.object({
+  date: z.string().describe("한국 날짜 YYYY-MM-DD"),
+  until: z.string().nullable().describe("기간이면 끝 날짜"),
+  when: z.string().describe("사람이 읽는 표시. 예: 12/19(토) 저녁 7시"),
+  claim: ClaimRefSchema,
+  flow: z.string().nullable().describe("흐름 제목"),
+  overdue: z.boolean().describe("기준 날짜보다 앞선 할 일인데 끝났다는 기록이 없다"),
+});
+export const ScheduleSchema = z.object({
+  asOf: z.string().nullable().describe("기준 날짜: 대화의 마지막 날짜 (오늘 날짜가 아니다)"),
+  upcoming: z.array(ScheduleItemSchema).describe("기준 날짜 이후의 약속·마감, 날짜순"),
+  past: z.array(ScheduleItemSchema).describe("기준 날짜보다 앞선 것, 날짜순"),
+});
+
+export const ListScheduleInput = z.object({
+  flowId: z.string().optional().describe("흐름 하나만 볼 때 (get_conversation_map의 흐름 id)"),
+});
+export const ListScheduleOutput = ScheduleSchema;
+
 export const AnalyzePastedChatsOutput = z.object({
   answer: z
     .object({
@@ -235,6 +260,7 @@ export const AnalyzePastedChatsOutput = z.object({
   open: z.array(ClaimRefSchema).describe("아직 열린 질문과 할 일"),
   resolved: z.array(z.object({ claim: ClaimRefSchema, resolvedBy: ClaimRefSchema })),
   notes: z.array(z.string()).describe("잘린 대화, 읽지 못한 줄 같은 안내"),
+  schedule: ScheduleSchema.describe("대화에 나온 약속·마감·출발일을 날짜순으로 (결정·할 일 문장에서 읽은 날짜)"),
   notice: z
     .string()
     .nullable()
@@ -353,6 +379,7 @@ export const TOOL_CONTRACTS = {
   find_related: { access: "read", input: FindRelatedInput, output: FindRelatedOutput },
   ask_wiki: { access: "read", input: AskWikiInput, output: AskWikiOutput },
   list_open_threads: { access: "read", input: ListOpenThreadsInput, output: ListOpenThreadsOutput },
+  list_schedule: { access: "read", input: ListScheduleInput, output: ListScheduleOutput },
   list_proposals: { access: "read", input: ListProposalsInput, output: ListProposalsOutput },
   decide_proposal: { access: "write", input: DecideProposalInput, output: DecideProposalOutput },
   get_page: { access: "read", input: GetPageInput, output: GetPageOutput },

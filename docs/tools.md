@@ -10,7 +10,7 @@
 
 | 성격 | 뜻 | 도구 |
 |---|---|---|
-| `read` | 보관함을 읽기만 함 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `find_related`, `ask_wiki`, `list_open_threads`, `list_proposals`, `get_page` |
+| `read` | 보관함을 읽기만 함 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `find_related`, `ask_wiki`, `list_open_threads`, `list_schedule`, `list_proposals`, `get_page` |
 | `stateless` | 보관함을 쓰지 않고 입력만으로 답함 | `analyze_pasted_chats` |
 | `write` | 보관함을 바꿈 | `capture_conversation`, `analyze_conversations`, `decide_proposal`, `forget_conversation` |
 
@@ -22,7 +22,7 @@
 | 도구 | 상태 | 비고 |
 |---|---|---|
 | `analyze_pasted_chats` | ✅ | 카카오톡·JSON·일반 텍스트. 흐름마다 위키 초안(`wikiDrafts`)도 돌려준다. 단톡방 8일치(대화 8개) 첫 분석 약 25초 (추출 10 · 개념 묶기 5 · 판정 6 · 흐름 이름 5), 같은 입력 재요청은 캐시로 1초. 측정: `npm run time:paste -- <파일>` |
-| `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads` | ✅ | LLM 없음 (저장된 분석 결과만 읽음) |
+| `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads`, `list_schedule` | ✅ | LLM 없음 (저장된 분석 결과만 읽음). `list_schedule`과 글자 그림(`mapText`, `timelineText`)은 서버 0.3.2부터 |
 | `find_related`, `ask_wiki` | ✅ | 후보 찾기는 글자 겹침, 모순 판단·답변 문장만 LLM (캐시) |
 | `capture_conversation`, `analyze_conversations`, `forget_conversation` | ✅ | 개인 연결용. 분석은 뒤에서 작업(jobs)으로 돌고 `get_analysis_status`로 확인. 읽기 전용 보관함에서는 `READ_ONLY_MESSAGE`로 거절. 확인: `npm run check:write` |
 | `list_proposals`, `decide_proposal`, `get_page` | ✅ | 위키. 흐름 하나 = 문서 하나. 본문(유효한 결정·바뀐 이력·안 풀린 것·해결·모순·관련 대화)은 분석 결과로 코드가 만들고 문장마다 인용 [n], 개요는 흐름 요약(캐시). 분석이 끝나면 새 문서/갱신 제안이 올라오고 승인해야 반영. 데모 보관함은 시드할 때 흐름마다 올라온 제안을 모두 승인해 둔다 (그래서 데모에서 `list_proposals`는 보통 빈 목록이다). `get_page`는 제목 일부나 주제어("가격")로도 찾는다 |
@@ -43,6 +43,7 @@
   - 즉석 분석: 답 → 공지 초안 → 결정 → 열린 질문 → 모순 순으로 남기고, 관계 목록·대화 목록·해결된 항목부터 덜어 낸다. 위키 초안은 압축 응답에 넣지 않는다 (서버 0.2.0). 관계 유형별 개수는 `relationCounts`로 항상 남긴다.
   - 관계도: 결정 변경·모순·해결 관계를 같은 프로젝트 관계보다 먼저 남긴다.
   - 위키 문서: 본문 전체 + 남는 만큼 인용.
+  - 글자 그림(`mapText`, `timelineText`)과 공지 초안(`notice`)은 그대로 옮겨 쓰는 글이라 자르지 않고 맨 앞쪽에 둔다 (서버 0.3.2).
 - 결정적이라 재실행해도 같은 응답이다.
 - 아래의 전체 출력(구조화 결과)은 요청 헤더 `x-afterchat-output: full`일 때 돌려준다 (시나리오·검증 스크립트가 쓴다).
 
@@ -96,7 +97,7 @@
   ---
   나: 연 구독으로 바꾸자
   ```
-- 출력: `answer`(질문을 줬을 때), `conversations`, `flows`, `relations`, `decisions`(지금 유효한 결정과 대체된 이전 결정), `conflicts`, `open`, `resolved`, `notes`, `notice`, `wikiDrafts`, `stored: false`
+- 출력: `answer`(질문을 줬을 때), `conversations`, `flows`, `relations`, `decisions`(지금 유효한 결정과 대체된 이전 결정), `conflicts`, `open`, `resolved`, `notes`, `schedule`(대화에 나온 날짜, `list_schedule`과 같은 모양, 서버 0.3.2), `notice`, `wikiDrafts`, `stored: false`
 - **공지 초안** (`notice`, 서버 0.2.0): 단톡방에 그대로 올릴 글. 제목 줄 + 정해진 것(바뀐 결정을 먼저, 날짜와 바로 앞 결정) + 확인이 필요한 것(모순) + 아직 안 정한 것(질문) + 맡은 일(할 일). LLM 없이 분석 결과로만 만들어(`server/src/views/notice.ts`) 같은 입력이면 같은 글이다. 최대 1,500자, 정리할 것이 없으면 null. 압축 응답에서는 `answer` 다음 맨 앞에 두고 자르지 않으며, 같은 내용의 긴 글인 `wikiDrafts`는 뺀다.
 - 카카오톡 단톡방은 6시간 이상 끊기면 다른 대화로 나눠 관계를 찾습니다. 분석에는 `참여자N` 가명만 쓰고, 응답에서는 원래 이름으로 되돌립니다. 하루치 대화(나뉘지 않은 대화 하나)는 대화 사이 관계가 없으므로 결정·할 일·질문만 나옵니다.
 - 같은 텍스트를 다시 보내면 캐시 덕에 같은 결과가 나옵니다.
@@ -107,13 +108,34 @@
 관계도를 돌려줍니다. `flowId` 없이 부르면 흐름 목록과 전체 관계, 있으면 그 흐름 안의 대화와 관계만.
 
 - 입력: `flowId`, `relationTypes`(필터)
-- 출력: `flows`, `conversations`(소속 흐름 포함), `relations`, `unlinkedConversations`
+- 출력: `mapText`, `flows`, `conversations`(소속 흐름 포함), `relations`, `unlinkedConversations`
+- `mapText` (서버 0.3.2): 관계도를 글자로 그린 것. 흐름마다 대화 수·기간, 관계 수(결정 바뀜·어긋남·해결·구체화·이어짐), 안 풀린 것 수, 지금 결정 하나. `flowId`를 주면 그 흐름의 대화를 시간순으로 늘어놓고 앞 대화에서 들어오는 가장 중요한 관계를 붙인다. LLM 없이 만들어(`server/src/views/text-art.ts`) 같은 보관함이면 글자 하나까지 같다. 에이전트는 코드 블록에 그대로 옮긴다.
+  ```
+  관심 지도 · 대화 38개 · 흐름 5개
+  나
+  ├─ 책갈피 독서 앱 개발 · 대화 10 · 9/3~11/28
+  │    결정 바뀜 2 · 어긋남 1 · 해결 1 · 구체화 1 · 안 풀린 것 11
+  │    지금: 월 구독은 없애고 연 구독 29,000원 하나만 두기로 했다.
+  ├─ 컴공 17 동기 송년회 · 대화 8 · 11/4~11/30
+  …
+  └─ 흐름에 묶이지 않은 대화 5개
+  ```
 
 ### `trace_topic`
 하나의 주제·결정이 여러 대화에 걸쳐 바뀐 흐름을 시간순으로 돌려줍니다.
 
 - 입력: `topic`(예: "가격 정책")
-- 출력: `current`(지금 유효한 결정), `timeline`(시각, 주장, 이전 항목과의 관계, 바뀐 이유)
+- 출력: `current`(지금 유효한 결정), `timelineText`, `timeline`(시각, 주장, 이전 항목과의 관계, 바뀐 이유)
+- `timelineText` (서버 0.3.2): 바뀐 순서를 글자로 그린 것. 바뀐 자리에 "↓ 결정 바뀜", 지금 결정에 "← 지금", 안 정한 질문에 "(아직 안 정함)".
+  ```
+  독서 앱 가격 정책 · 바뀐 순서
+  9/12  수익 모델은 광고 대신 구독으로 하고 가격은 월 구독 3,900원, 무료 체험 없…
+     ↓ 결정 바뀜
+  10/3  월 3,900원은 그대로 두고 7일 무료 체험을 추가하기로 했다.
+  11/8  본문에는 가격 대신 "7일 무료 체험 후 구독" 정도만 적기로 했다.
+     ↓ 결정 바뀜
+  11/20 월 구독은 없애고 연 구독 29,000원 하나만 두기로 했다.  ← 지금
+  ```
 
 ### `find_related`
 지금 대화 내용과 이어지는 과거 대화를 찾고, 과거의 유효한 결정과 어긋나면 알려 줍니다.
@@ -134,6 +156,14 @@
 
 - 입력: `types`(`TODO`, `QUESTION`), `flowId`
 - 출력: `open`, `recentlyResolved`(해결된 주장과 해결한 주장)
+
+### `list_schedule`
+대화에 나온 약속·마감·출발일을 날짜순으로 돌려줍니다 (서버 0.3.2, `server/src/views/schedule.ts`). LLM을 부르지 않고 지금 유효한 기록 문장에서 날짜를 읽습니다.
+
+- 입력: `flowId`(선택)
+- 출력: `asOf`(기준 날짜 = 대화의 마지막 날짜), `upcoming`, `past`. 항목마다 `date`, `until`(기간 끝), `when`("12/19(토) 저녁 7시"), `claim`(기록과 근거), `flow`(흐름 제목), `overdue`(기준 날짜보다 앞선 할 일인데 끝났다는 기록이 없음)
+- 읽는 규칙: "12월 19일", "12/15"처럼 달이 있는 날짜를 먼저 쓰고, "11월 27일부터 30일까지", "13일~14일"은 기간으로 읽는다. 달 없이 "13일 오전 7시", "12일에"만 쓴 날짜는 결정·할 일·질문에서만 읽고, 같은 흐름에 달과 함께 쓴 같은 날이 있으면 그 달로, 없으면 대화 날짜 이후 처음 오는 그날로 본다. "7일 무료 체험", "1박 2일", "12일, 19일 둘 다 가능"은 날짜로 읽지 않는다. 원문에 쓴 요일이 달력과 다르면 요일을 붙이지 않는다.
+- **오늘이 아니라 대화의 마지막 날짜를 기준으로** 다가오는 것과 지난 것을 나눈다. 심사일이 달라도 같은 답이 나온다.
 
 ## 위키
 
@@ -190,6 +220,7 @@
 | S8 | 팀플 단톡방 원문(`fixtures/paste/team-chat.txt`) + "DB 뭐로 하기로 했지?" | `analyze_pasted_chats` (text=원문, question) |
 | S9 | "예시 동아리 단톡방 내용으로 단톡방에 올릴 공지 써줘" | `analyze_pasted_chats` (text=`sample:club-trip`, question 없음) → `notice`를 그대로 |
 | S10 | "예시 동아리 단톡방에서 정한 거, 바뀐 거, 아직 안 정한 거 정리해줘" | `analyze_pasted_chats` (text=`sample:club-trip`) |
+| S12 | "다가오는 일정 있어?" | `list_schedule` (인자 없음, 서버 0.3.2) |
 | S11 | "안녕, 뭘 할 수 있어?" | 도구 없음 (고정 안내문) |
 
 S7·S9·S10·S7-url은 서버 0.2.0 이상(예시 단톡방 이름, 공지 초안), S1·S6은 0.2.1(한국 날짜), S1·S2는 지시문 v2.2가 필요하다 (`scenarios.json`의 `needs`). 0.1.x로 제출하면 S7-paste(원문 붙여 넣기)를 쓴다. 모두 `read`/`stateless`라 몇 번을 반복해도 보관함이 바뀌지 않는다. 번호는 설계 0004에서 기획서 순서(관심 흐름 → 내 대화 → 단톡방)에 맞춰 새로 매겼다. 12/11 저녁 이전의 `endpoint-results` 파일은 옛 번호다.

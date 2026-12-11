@@ -44,8 +44,8 @@ describe("도구 설명 점검 (Tool Poisoning)", () => {
     ];
   });
 
-  it("13개 도구가 모두 설명을 가진다", () => {
-    expect(tools).toHaveLength(13);
+  it("14개 도구가 모두 설명을 가진다", () => {
+    expect(tools).toHaveLength(14);
     for (const t of tools) expect(t.description?.length).toBeGreaterThan(10);
   });
 
@@ -77,7 +77,7 @@ describe("도구 설명 점검 (Tool Poisoning)", () => {
 });
 
 describe("읽기 전용 보관함 (빌더·심사용)", () => {
-  it("보관함을 바꾸는 도구는 내놓지 않고 읽기·즉석 분석 도구 9개만 보인다", async () => {
+  it("보관함을 바꾸는 도구는 내놓지 않고 읽기·즉석 분석 도구 10개만 보인다", async () => {
     const { tools } = await listTools(true);
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -89,6 +89,7 @@ describe("읽기 전용 보관함 (빌더·심사용)", () => {
         "get_page",
         "list_open_threads",
         "list_proposals",
+        "list_schedule",
         "trace_topic",
       ].sort(),
     );

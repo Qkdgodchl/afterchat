@@ -18,6 +18,8 @@ type Conv = { label: string; title: string; messages: Msg[] };
 const DECISION = /(으?로\s?(하자|해요|하죠|갑시다|가자|할게|하는 걸로|확정|변경)|확정|변경|바꾸기로|바꾸자|바꿨|결정|하기로 했|로 갈게|로 정하|로 올리자|올리자|찬성)/;
 const QUESTION = /(나중에|보고 정해|보고 정하|다음 회의 때 정|아직 모르겠|아직요|의견 들어보|분위기 보고|미정|보류|못 정했|안 정했|해야 하나요|해야 할까)/;
 const TODO = /((제가|내가)\s?.{0,20}(할게|알아볼게|만들게|사갈게|가져갈게|예약할게|짤게|신청)|할게요?[.!]?$|이번 주에 할게|드릴게|알려 ?줄게)/;
+/** 날짜와 시각이 함께 나오는 안내 ("출발은 13일 오전 7시 학교 정문 앞이에요")도 정한 것으로 본다. 물음으로 끝나면 제외 */
+const DATED = /(\d{1,2}\s*월\s*)?\d{1,2}\s*일\s*(새벽|아침|오전|낮|점심|오후|저녁|밤)?\s*\d{1,2}\s*시/;
 const CHANGE = /(변경|바꾸|바꿔|바꿨|대신|올리자|다시|취소)/;
 const PARTICLE = /([가-힣A-Za-z0-9]{2,})(?:은|는|이|가|을|를|으로|로|에서|도|랑|이랑)(?=\s|$|[,.!?])/g;
 const STOP = new Set(["그럼", "그건", "이건", "저는", "저희", "우리", "다들", "근데", "그날", "제가", "내가", "나는", "그거", "이번", "지금"]);
@@ -90,7 +92,8 @@ function extract(input: string) {
   const found: (typeof claims[number] & { nouns: string[] })[] = [];
   for (const m of conv.messages) {
     const text = firstLine(m.content);
-    const type = QUESTION.test(text) ? "QUESTION" : DECISION.test(text) ? "DECISION" : TODO.test(text) ? "TODO" : null;
+    const dated = DATED.test(text) && !/[?？]\s*$/.test(text);
+    const type = QUESTION.test(text) ? "QUESTION" : DECISION.test(text) || dated ? "DECISION" : TODO.test(text) ? "TODO" : null;
     if (!type) continue;
     const nouns = nounsOf(text);
     const subject = nouns[0] ?? clip(text.replace(/\s+/g, ""), 4);

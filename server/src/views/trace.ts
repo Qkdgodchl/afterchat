@@ -1,5 +1,6 @@
 import type { RelationType } from "../engine/types.js";
 import { bigrams, wordCoverage, type ClaimRef, type GraphIndex } from "./graph.js";
+import { timelineText } from "./text-art.js";
 
 /**
  * 주제 하나의 결정이 대화에 걸쳐 바뀐 흐름. LLM 없이 찾는다.
@@ -31,7 +32,7 @@ export function traceTopic(ix: GraphIndex, topic: string) {
     }))
     .filter((x) => x.score >= 0.5);
 
-  if (scored.length === 0) return { topic, current: null, timeline: [] };
+  if (scored.length === 0) return { topic, current: null, timelineText: null, timeline: [] };
 
   const byFlow = new Map<string, number>();
   for (const { c, score } of scored) {
@@ -81,5 +82,5 @@ export function traceTopic(ix: GraphIndex, topic: string) {
           (scoreOf.get(b.t.claim.id) ?? 0) - (scoreOf.get(a.t.claim.id) ?? 0) ||
           b.i - a.i,
       )[0]?.t.claim ?? null;
-  return { topic, current, timeline };
+  return { topic, current, timelineText: timelineText(topic, timeline, current), timeline };
 }
