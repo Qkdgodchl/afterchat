@@ -52,7 +52,7 @@ Afterchat은 대화(AI 대화든 카카오톡 단톡방이든)를 읽고 이런 
                                  외부 모델 API · 외부 DB 없음 (밖으로 나가는 요청 없음)
 ```
 
-운영 서버는 **번들 모드**로 돕니다 (서버 0.3.0, `DATA_MODE=bundle` 기본값). 데모 보관함과 예시 대화는 제출 전에 개발 환경에서 Claude로 분석해 결과를 `server/data/bundle.json`에 묶었고(`npm run bundle:build`), 새로 붙여 넣은 대화는 서버 안의 규칙 분석기로 정리합니다. 개발·개인 연결용 **db 모드**(`DATA_MODE=db`)에서는 PostgreSQL과 Anthropic API를 씁니다.
+운영 서버는 **번들 모드**로 돕니다 (서버 0.3.0부터, `DATA_MODE=bundle` 기본값). 데모 보관함과 예시 대화는 제출 전에 개발 환경에서 Claude로 분석해 결과를 `server/data/bundle.json`에 묶었고(`npm run bundle:build`), 새로 붙여 넣은 대화는 서버 안의 규칙 분석기로 정리합니다. 개발·개인 연결용 **db 모드**(`DATA_MODE=db`)에서는 PostgreSQL과 Anthropic API를 씁니다.
 
 분석 엔진은 여섯 단계입니다 (`server/src/engine`).
 

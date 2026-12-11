@@ -7,7 +7,8 @@ import { finalize, ImportFormatError, type ParsedConversation, type ParsedMessag
  *   PC      : `--------------- 2024년 1월 1일 월요일 ---------------` + `[홍길동] [오후 3:15] 내용`
  *   Android : `2024년 1월 1일 오후 3:15, 홍길동 : 내용`
  *   iOS     : `2024. 1. 1. 오후 3:15, 홍길동 : 내용`
- * 한 줄로 시작하지 않는 줄은 앞 메시지의 이어지는 줄로 본다.
+ *   CSV     : `Date,User,Message` 머리줄 + `2024-01-01 15:15:00,"홍길동","내용"` (PC·Mac 내보내기. 머리줄이 없어도 읽는다)
+ * 한 줄로 시작하지 않는 줄은 앞 메시지의 이어지는 줄로 본다 (CSV는 따옴표 안의 줄바꿈).
  *
  * 개인정보
  *   참여자 실명은 저장하지 않는다. 처음 등장한 순서대로 `참여자1`, `참여자2`…로 바꾸고,
@@ -42,8 +43,73 @@ function kst(y: string, mo: string, d: string, ampm: string, h: string, mi: stri
   return new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), hour - 9, Number(mi)));
 }
 
+// ───────────── CSV (PC·Mac 내보내기) ─────────────
+
+const CSV_HEADER = /^"?(date|날짜)"?\s*,\s*"?(user|사용자|이름|보낸 사람)"?\s*,\s*"?(message|메시지|내용)"?\s*$/i;
+/** CSV 한 줄의 시작: 날짜·시각 칸 다음에 쉼표 (따옴표로 싸여 있어도 된다) */
+const CSV_ROW_START = /^"?\d{4}[-./] ?\d{1,2}[-./] ?\d{1,2}\.?,? (?:(?:오전|오후) )?\d{1,2}:\d{2}(?::\d{2})?"?,/;
+const CSV_DATE = /^(\d{4})[-./] ?(\d{1,2})[-./] ?(\d{1,2})\.?,? (?:(오전|오후) )?(\d{1,2}):(\d{2})(?::\d{2})?$/;
+
+function looksLikeKakaoCsv(rows: string[]): boolean {
+  const first = rows.find((r) => r.trim().length > 0)?.trim() ?? "";
+  return CSV_HEADER.test(first) || CSV_ROW_START.test(first);
+}
+
+/** 따옴표("")·따옴표 안 쉼표·줄바꿈을 지키는 CSV 읽기 */
+function parseCsvRecords(text: string): string[][] {
+  const records: string[][] = [];
+  let field = "";
+  let record: string[] = [];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else quoted = false;
+      } else field += ch;
+      continue;
+    }
+    if (ch === '"' && field.length === 0) quoted = true;
+    else if (ch === ",") {
+      record.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      record.push(field);
+      records.push(record);
+      record = [];
+      field = "";
+    } else field += ch;
+  }
+  if (field.length > 0 || record.length > 0) {
+    record.push(field);
+    records.push(record);
+  }
+  return records;
+}
+
+function readCsv(text: string): RawLine[] {
+  const lines: RawLine[] = [];
+  for (const rec of parseCsvRecords(text)) {
+    if (rec.length < 3) continue;
+    const [date, author, ...rest] = rec;
+    const m = CSV_DATE.exec(date!.trim());
+    if (!m) continue; // 머리줄이나 깨진 줄
+    const [, y, mo, d, ampm, h, mi] = m;
+    const at = ampm ? kst(y!, mo!, d!, ampm, h!, mi!) : new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h) - 9, Number(mi)));
+    const content = rest.join(",").trim();
+    const name = author!.trim();
+    if (!name || !content) continue;
+    lines.push({ at, author: name, content });
+  }
+  return lines;
+}
+
 function readLines(text: string): { title?: string; lines: RawLine[] } {
-  const rows = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n").split("\n");
+  const rows = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+  if (looksLikeKakaoCsv(rows)) return { lines: readCsv(rows.join("\n")) };
   let title: string | undefined;
   let pcDate: [string, string, string] | undefined;
   const lines: RawLine[] = [];
@@ -89,7 +155,8 @@ function readLines(text: string): { title?: string; lines: RawLine[] } {
 
 /** 카카오톡 내보내기 메시지 줄이 하나라도 있으면 카카오톡 형식으로 본다. */
 export function looksLikeKakaoExport(text: string): boolean {
-  return text.split(/\r?\n/).some((row) => PC_MSG.test(row) || MOBILE_MSG.test(row) || IOS_MSG.test(row));
+  const rows = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  return looksLikeKakaoCsv(rows) || rows.some((row) => PC_MSG.test(row) || MOBILE_MSG.test(row) || IOS_MSG.test(row));
 }
 
 function escapeRegExp(s: string) {
@@ -109,7 +176,7 @@ export function parseKakaoExportWithNames(
   options: KakaoParseOptions = {},
 ): { conversations: ParsedConversation[]; aliases: Map<string, string> } {
   const { title, lines } = readLines(text);
-  if (lines.length === 0) throw new ImportFormatError("카카오톡 대화 내보내기(txt) 형식이 아니거나 메시지가 없습니다.");
+  if (lines.length === 0) throw new ImportFormatError("카카오톡 대화 내보내기(txt·csv) 형식이 아니거나 메시지가 없습니다.");
 
   // 가명 표: 처음 등장한 순서대로 번호를 붙인다.
   const aliases = new Map<string, string>();

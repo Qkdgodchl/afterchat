@@ -16,8 +16,8 @@ type Msg = { seq: number; speaker: string; content: string };
 type Conv = { label: string; title: string; messages: Msg[] };
 
 const DECISION = /(으?로\s?(하자|해요|하죠|갑시다|가자|할게|하는 걸로|확정|변경)|확정|변경|바꾸기로|바꾸자|바꿨|결정|하기로 했|로 갈게|로 정하|로 올리자|올리자|찬성)/;
-const QUESTION = /(나중에|보고 정해|보고 정하|다음 회의 때 정|아직 모르겠|아직요|의견 들어보|분위기 보고|다시 알려|미정|보류)/;
-const TODO = /((제가|내가)\s?.{0,20}(할게|알아볼게|만들게|사갈게|가져갈게|예약할게|짤게|신청)|할게요?[.!]?$|이번 주에 할게)/;
+const QUESTION = /(나중에|보고 정해|보고 정하|다음 회의 때 정|아직 모르겠|아직요|의견 들어보|분위기 보고|미정|보류|못 정했|안 정했|해야 하나요|해야 할까)/;
+const TODO = /((제가|내가)\s?.{0,20}(할게|알아볼게|만들게|사갈게|가져갈게|예약할게|짤게|신청)|할게요?[.!]?$|이번 주에 할게|드릴게|알려 ?줄게)/;
 const CHANGE = /(변경|바꾸|바꿔|바꿨|대신|올리자|다시|취소)/;
 const PARTICLE = /([가-힣A-Za-z0-9]{2,})(?:은|는|이|가|을|를|으로|로|에서|도|랑|이랑)(?=\s|$|[,.!?])/g;
 const STOP = new Set(["그럼", "그건", "이건", "저는", "저희", "우리", "다들", "근데", "그날", "제가", "내가", "나는", "그거", "이번", "지금"]);
@@ -87,15 +87,27 @@ function extract(input: string) {
   if (!conv) return { summary: "대화", project: null, concepts: [], claims: [] };
   const claims: { type: "DECISION" | "QUESTION" | "TODO"; statement: string; subject: string; messageSeq: number; quote: string }[] = [];
   const concepts = new Map<string, number>();
+  const found: (typeof claims[number] & { nouns: string[] })[] = [];
   for (const m of conv.messages) {
     const text = firstLine(m.content);
     const type = QUESTION.test(text) ? "QUESTION" : DECISION.test(text) ? "DECISION" : TODO.test(text) ? "TODO" : null;
-    if (!type || claims.length >= 8) continue;
+    if (!type) continue;
     const nouns = nounsOf(text);
     const subject = nouns[0] ?? clip(text.replace(/\s+/g, ""), 4);
-    concepts.set(subject, Math.max(concepts.get(subject) ?? 0, type === "DECISION" ? 0.8 : 0.6));
-    for (const n of nouns.slice(1, 3)) if (!concepts.has(n)) concepts.set(n, 0.4);
-    claims.push({ type, statement: clip(text, 80), subject, messageSeq: m.seq, quote: clip(text, 40) });
+    // 맡은 일은 누가 맡았는지가 중요하다 ("제가 할게요"만으로는 모른다). 이름은 가명 상태이고 돌려줄 때 되돌린다.
+    const statement = type === "TODO" && m.speaker !== "AI" ? `${m.speaker}: ${clip(text, 70)}` : clip(text, 80);
+    found.push({ type, statement, subject, messageSeq: m.seq, quote: clip(text, 40), nouns });
+  }
+  // 한 대화 안에서 같은 대상을 여러 번 정했으면 마지막 결정만 남긴다 ("버스로 해요" → "버스 대절로 변경!").
+  const lastDecision = new Map<string, number>();
+  found.forEach((c, i) => c.type === "DECISION" && lastDecision.set(c.subject, i));
+  for (const [i, c] of found.entries()) {
+    if (c.type === "DECISION" && lastDecision.get(c.subject) !== i) continue;
+    if (claims.length >= 8) break;
+    concepts.set(c.subject, Math.max(concepts.get(c.subject) ?? 0, c.type === "DECISION" ? 0.8 : 0.6));
+    for (const n of c.nouns.slice(1, 3)) if (!concepts.has(n)) concepts.set(n, 0.4);
+    const { nouns: _nouns, ...claim } = c;
+    claims.push(claim);
   }
   const room = roomOf(conv.title);
   if (room && !concepts.has(room)) concepts.set(room, 0.5);

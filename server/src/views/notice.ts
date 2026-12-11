@@ -1,5 +1,5 @@
 import { kstDate } from "../engine/text.js";
-import type { GraphIndex } from "./graph.js";
+import { bigrams, coverage, type GraphIndex } from "./graph.js";
 import { conflicts, decisions, openThreads } from "./summary.js";
 
 /**
@@ -13,7 +13,7 @@ import { conflicts, decisions, openThreads } from "./summary.js";
 export const NOTICE_LIMITS = { decisions: 8, questions: 5, todos: 4, conflicts: 3, maxChars: 1_500 } as const;
 
 const DATED_TITLE = /\s*\(\d{4}-\d{2}-\d{2}(?:~\d{4}-\d{2}-\d{2})?\)\s*$/;
-const GENERIC_TITLE = /^붙여 넣은 대화 \d+$/;
+const GENERIC_TITLE = /^(붙여 넣은 대화 \d+|카카오톡 대화|대화|흐름)$/;
 
 /** 한국 시각 "11/18" (서버 시간대와 무관) */
 function md(d: Date): string {
@@ -22,7 +22,10 @@ function md(d: Date): string {
 }
 
 function titleOf(ix: GraphIndex): string | null {
-  if (ix.g.flows.length === 1) return ix.g.flows[0]!.title.trim() || null;
+  if (ix.g.flows.length === 1) {
+    const flow = ix.g.flows[0]!.title.trim();
+    if (flow && !GENERIC_TITLE.test(flow)) return flow;
+  }
   const first = [...ix.conv.values()].sort((a, b) => ix.byTime(a.id, b.id))[0];
   const room = first?.title?.replace(DATED_TITLE, "").trim() ?? "";
   return room && !GENERIC_TITLE.test(room) ? room : null;
@@ -32,6 +35,24 @@ function lastDate(ix: GraphIndex): Date | null {
   let last: Date | null = null;
   for (const c of ix.conv.values()) if (c.startedAt && (!last || c.startedAt > last)) last = c.startedAt;
   return last;
+}
+
+/**
+ * "이전:"에 쓸 앞 결정. 바뀐 이력이 여러 갈래(숙소·저녁 등)로 섞여 있으면 바로 앞 기록이 다른 이야기일 수 있어서,
+ * 지금 결정과 글자쌍이 가장 많이 겹치는 기록을 고른다. 같으면 더 최근 것.
+ */
+function closestPrev<T extends { statement: string }>(current: string, history: T[]): T | undefined {
+  const cur = bigrams(current);
+  let best: T | undefined;
+  let bestScore = -1;
+  history.forEach((h) => {
+    const score = coverage(bigrams(h.statement), cur);
+    if (score >= bestScore) {
+      best = h;
+      bestScore = score;
+    }
+  });
+  return best;
 }
 
 export function buildNotice(ix: GraphIndex): string | null {
@@ -60,7 +81,7 @@ export function buildNotice(ix: GraphIndex): string | null {
       "정해진 것",
       decs.slice(0, caps.decisions).map((d) => {
         const date = dateOfConv(d.current.conversation.id);
-        const prev = d.history.at(-1);
+        const prev = closestPrev(d.current.statement, d.history);
         const meta = [date, prev ? `이전: ${prev.statement}` : null].filter(Boolean).join(", ");
         return meta ? `${d.current.statement} (${meta})` : d.current.statement;
       }),

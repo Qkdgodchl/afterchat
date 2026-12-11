@@ -70,7 +70,7 @@ const DESCRIPTIONS = {
 
 /** 번들 모드의 즉석 분석 도구 설명 (주소를 받지 않고, 결과를 남기지 않는다) */
 const PASTE_DESCRIPTION_BUNDLE =
-  "사용자가 대화 원문(카카오톡 대화 내보내기, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣거나 파일로 첨부하고, 정리를 요청하거나 그 대화에 대해 물을 때 쓴다 (예: '회비 얼마로 하기로 했지?'). " +
+  "사용자가 대화 원문(카카오톡 대화 내보내기 txt·csv, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣거나 파일로 첨부하고, 정리를 요청하거나 그 대화에 대해 물을 때 쓴다 (예: '회비 얼마로 하기로 했지?'). " +
   "사용자의 질문은 question에 넣는다. 그러면 answer에 원문 근거와 함께 답하고, 그 결정이 나중에 바뀌었는지와 아직 안 정해진 것도 알려 준다. " +
   "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순, 단톡방에 그대로 올릴 공지 초안(notice)을 돌려준다. " +
   "원문과 분석 결과는 저장하지 않는다. 사용자가 붙여 넣은 텍스트를 text에 그대로 넣는다. 여러 대화는 '---' 줄로 나뉜다. 예시 단톡방은 text에 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플)을 넣는다.";
@@ -149,7 +149,7 @@ function runnerOf(deps: McpDeps): AnalysisRunner {
 /** 번들 모드에서 모든 요청을 받는 읽기 전용 데모 보관함 */
 export const BUNDLE_CALLER: Caller = { connectionId: "bundle", userId: "bundle", workspaceId: "demo", readOnly: true, autoCapture: false };
 
-export const SERVER_VERSION = "0.3.0";
+export const SERVER_VERSION = "0.3.1";
 
 /** 실패 문구. 심사위원·사용자에게 그대로 보이므로 무엇이 안 됐고 무엇은 계속 되는지를 적는다. */
 export const FAIL_MESSAGES = {
