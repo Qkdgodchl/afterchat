@@ -10,7 +10,7 @@ import type { AnalysisRunner } from "../jobs/analysis.js";
 import { LlmError } from "../llm/types.js";
 import { loadGraph } from "../store/analysis.js";
 import { analyzeConversations, captureConversation, forgetConversation } from "../tools/archive.js";
-import { analyzePastedChats } from "../tools/paste.js";
+import { analyzePastedChats, PasteInputError } from "../tools/paste.js";
 import { compactResult } from "./compact.js";
 import { askWiki } from "../views/answer.js";
 import { GraphIndex } from "../views/graph.js";
@@ -19,13 +19,21 @@ import { findRelated } from "../views/related.js";
 import { openThreads, resolved } from "../views/summary.js";
 import { traceTopic } from "../views/trace.js";
 import { decideProposal, getPage, listProposals, WikiError } from "../wiki/store.js";
+import type { Bundle } from "../offline/bundle.js";
+import { bundleGetPage, bundleListProposals } from "../offline/wiki.js";
 import { authenticate, tokenFrom, type Caller } from "./auth.js";
 import * as C from "./contracts.js";
 
 export interface McpDeps {
-  db: PrismaClient;
+  /** DB 모드에서만 (개인 연결·개발). 번들 모드에는 없다. */
+  db?: PrismaClient;
   llm: EngineLlm;
-  runner: AnalysisRunner;
+  runner?: AnalysisRunner;
+  /**
+   * 번들 모드: 서버 이미지 안의 미리 분석한 데모 보관함만 읽는다. 외부 DB·외부 모델을 쓰지 않고,
+   * 모든 요청을 읽기 전용 데모 보관함으로 받는다 (빌더 호스팅·심사용).
+   */
+  bundle?: Bundle;
   /** 토큰 없는 요청을 읽기 전용 데모 보관함으로 받기 위한 토큰 */
   fallbackToken?: string;
 }
@@ -60,11 +68,32 @@ const DESCRIPTIONS = {
     "사용자가 특정 대화를 보관함에서 지워 달라고 할 때만 쓴다. 그 대화에서 나온 기록·관계·근거도 함께 지워지며 되돌릴 수 없다.",
 } as const;
 
+/** 번들 모드의 즉석 분석 도구 설명 (주소를 받지 않고, 결과를 남기지 않는다) */
+const PASTE_DESCRIPTION_BUNDLE =
+  "사용자가 대화 원문(카카오톡 대화 내보내기, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣거나 파일로 첨부하고, 정리를 요청하거나 그 대화에 대해 물을 때 쓴다 (예: '회비 얼마로 하기로 했지?'). " +
+  "사용자의 질문은 question에 넣는다. 그러면 answer에 원문 근거와 함께 답하고, 그 결정이 나중에 바뀌었는지와 아직 안 정해진 것도 알려 준다. " +
+  "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순, 단톡방에 그대로 올릴 공지 초안(notice)을 돌려준다. " +
+  "원문과 분석 결과는 저장하지 않는다. 사용자가 붙여 넣은 텍스트를 text에 그대로 넣는다. 여러 대화는 '---' 줄로 나뉜다. 예시 단톡방은 text에 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플)을 넣는다.";
+
+/** 번들 모드에서 미리 분석하지 않은 대화를 규칙으로 분석했을 때 notes 맨 앞에 붙는다 (에이전트 지시문이 이 낱말을 본다). */
+export const RULE_ANALYSIS_NOTE =
+  "규칙 분석: 미리 분석해 둔 예시가 아니라서 서버 안의 규칙으로 결정·할 일로 보이는 줄을 골랐습니다. 원문과 함께 확인해 주세요.";
+
+/** 번들 모드 서버 안내문 */
+export const SERVER_INSTRUCTIONS_BUNDLE = [
+  "Afterchat은 AI 대화와 카카오톡 대화에서 결정, 바뀐 결정, 안 풀린 질문, 대화 사이의 관계를 찾아 근거와 함께 보여 준다.",
+  "데이터 처리:",
+  "- 이 서버는 외부 모델 API를 부르지 않고 외부 데이터베이스를 쓰지 않는다. 밖으로 나가는 요청이 없다.",
+  "- 데모 보관함(가상 인물의 예시 대화)과 예시 단톡방(sample:club-trip, sample:team-chat)은 미리 분석한 결과가 서버 이미지 안에 들어 있고 읽기만 한다.",
+  "- 붙여 넣은 대화(analyze_pasted_chats): 서버 안의 규칙 분석기로 분석하고, 원문과 결과를 저장하지 않는다 (요청이 끝나면 메모리에서 사라진다). 카카오톡 참여자 실명은 분석하는 동안 참여자1, 참여자2처럼 가명으로 바꾸고 결과를 돌려줄 때만 되돌린다. 전화번호·계좌번호처럼 보이는 숫자는 분석 전에 가린다.",
+  "- 미리 분석해 둔 입력이 아니면 결과 첫머리나 answer에 '규칙 분석' 표시가 붙는다. 이때 답 문장은 에이전트가 원문과 근거를 보고 쓴다.",
+].join("\n");
+
 /** 서버 안내문: 하는 일과 데이터 처리 방식. 도구 사용을 지시하지 않고 사실만 적는다. */
 export const SERVER_INSTRUCTIONS = [
   "Afterchat은 AI 대화와 카카오톡 대화에서 결정, 바뀐 결정, 안 풀린 질문, 대화 사이의 관계를 찾아 근거와 함께 보여 주고, 사용자가 승인한 것만 위키 문서로 남긴다.",
   "데이터 처리:",
-  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석하고, 결과를 돌려줄 때만 원래 이름으로 되돌린다 (이름 표는 저장하지 않는다). 분석 결과(가명 상태의 요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
+  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석하고, 결과를 돌려줄 때만 원래 이름으로 되돌린다 (이름 표는 저장하지 않는다). 전화번호·계좌번호처럼 보이는 숫자는 분석 전에 가린다. 분석 결과(가명 상태의 요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
   "- 보관한 대화(capture_conversation): 사용자가 저장을 요청한 대화만 보관하며, 사용자가 forget_conversation으로 지울 때까지 남는다. 지우면 그 대화에서 나온 기록, 관계, 위키 근거도 함께 지워진다.",
   "- 저장 위치: PostgreSQL (Neon, 싱가포르 리전). 분석에는 Anthropic Claude API를 쓰며, 분석할 내용이 그 API로 전송된다.",
   "- 원문 주소(analyze_pasted_chats): 사용자가 원문 대신 주소를 주면 https의 raw.githubusercontent.com·gist.githubusercontent.com 공개 파일만 서버가 읽어 온다 (다른 주소·리디렉션·쿼리 거절, 1MB·10초 제한). 읽어 온 원문도 저장하지 않는다. 예시 단톡방(sample:club-trip, sample:team-chat)은 서버에 들어 있는 가상 대화다.",
@@ -92,7 +121,14 @@ function fail(message: string) {
 
 /** 데모 보관함처럼 바뀌지 않는 보관함은 그래프를 메모리에 둔다. */
 const graphCache = new Map<string, { ix: GraphIndex; at: number }>();
-async function graphOf(db: PrismaClient, caller: Caller): Promise<GraphIndex> {
+const bundleGraphs = new WeakMap<Bundle, GraphIndex>();
+async function graphOf(deps: McpDeps, caller: Caller): Promise<GraphIndex> {
+  if (deps.bundle) {
+    let ix = bundleGraphs.get(deps.bundle);
+    if (!ix) bundleGraphs.set(deps.bundle, (ix = new GraphIndex(deps.bundle.graph)));
+    return ix;
+  }
+  const db = dbOf(deps);
   const hit = graphCache.get(caller.workspaceId);
   const ttl = caller.readOnly ? Infinity : 30_000;
   if (hit && Date.now() - hit.at < ttl) return hit.ix;
@@ -101,7 +137,19 @@ async function graphOf(db: PrismaClient, caller: Caller): Promise<GraphIndex> {
   return ix;
 }
 
-export const SERVER_VERSION = "0.2.1";
+function dbOf(deps: McpDeps): PrismaClient {
+  if (!deps.db) throw new Error("이 서버는 번들 모드라 데이터베이스가 없습니다.");
+  return deps.db;
+}
+function runnerOf(deps: McpDeps): AnalysisRunner {
+  if (!deps.runner) throw new Error("이 서버는 번들 모드라 분석 작업을 받지 않습니다.");
+  return deps.runner;
+}
+
+/** 번들 모드에서 모든 요청을 받는 읽기 전용 데모 보관함 */
+export const BUNDLE_CALLER: Caller = { connectionId: "bundle", userId: "bundle", workspaceId: "demo", readOnly: true, autoCapture: false };
+
+export const SERVER_VERSION = "0.3.0";
 
 /** 실패 문구. 심사위원·사용자에게 그대로 보이므로 무엇이 안 됐고 무엇은 계속 되는지를 적는다. */
 export const FAIL_MESSAGES = {
@@ -119,7 +167,10 @@ export interface BuildOptions {
 }
 
 export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions = {}): McpServer {
-  const server = new McpServer({ name: "afterchat", version: SERVER_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer(
+    { name: "afterchat", version: SERVER_VERSION },
+    { instructions: deps.bundle ? SERVER_INSTRUCTIONS_BUNDLE : SERVER_INSTRUCTIONS },
+  );
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
     name: keyof typeof DESCRIPTIONS & C.ToolName,
@@ -133,7 +184,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
     server.registerTool(
       name,
       {
-        description: DESCRIPTIONS[name],
+        description: deps.bundle && name === "analyze_pasted_chats" ? PASTE_DESCRIPTION_BUNDLE : DESCRIPTIONS[name],
         inputSchema: input,
         ...(opts.fullOutput ? { outputSchema: output } : {}),
         annotations: write ? { readOnlyHint: false, destructiveHint: name === "forget_conversation" } : { readOnlyHint: true },
@@ -146,7 +197,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
           return opts.fullOutput ? okFull(data) : okCompact(name, data);
         } catch (error) {
           if (error instanceof BudgetExceededError) return fail(FAIL_MESSAGES.budget);
-          if (error instanceof WikiError) return fail(error.message);
+          if (error instanceof WikiError || error instanceof PasteInputError) return fail(error.message);
           if (error instanceof ImportFormatError) return fail(`대화를 읽지 못했습니다: ${error.message}`);
           if (error instanceof LlmError && error.reason === "refusal") return fail(FAIL_MESSAGES.refusal);
           console.error(`[${name}]`, error);
@@ -159,18 +210,34 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
     );
   }
 
-  tool("analyze_pasted_chats", C.AnalyzePastedChatsInput, C.AnalyzePastedChatsOutput, (args) => analyzePastedChats(deps.llm, args));
+  tool("analyze_pasted_chats", C.AnalyzePastedChatsInput, C.AnalyzePastedChatsOutput, async (args) => {
+    if (!deps.bundle) return analyzePastedChats(deps.llm, args);
+    // 번들 모드: 미리 분석해 둔 입력이 아니면(번들에 없는 결과가 하나라도 있으면) 규칙 분석이라고 알린다.
+    let fresh = 0;
+    const tracked: EngineLlm = {
+      async generate(req) {
+        const r = await deps.llm.generate(req);
+        if (!r.cached) fresh++;
+        return r;
+      },
+    };
+    const result = await analyzePastedChats(tracked, args, undefined, undefined, { allowUrl: false });
+    if (fresh > 0) result.notes.unshift(RULE_ANALYSIS_NOTE);
+    return result;
+  });
 
   tool("get_analysis_status", C.GetAnalysisStatusInput, C.GetAnalysisStatusOutput, async (args) => {
+    if (deps.bundle) return deps.bundle.status;
+    const db = dbOf(deps);
     const job = args.jobId
-      ? await deps.db.job.findFirst({ where: { id: args.jobId, workspaceId: caller.workspaceId }, select: { status: true } })
-      : await deps.db.job.findFirst({
+      ? await db.job.findFirst({ where: { id: args.jobId, workspaceId: caller.workspaceId }, select: { status: true } })
+      : await db.job.findFirst({
           where: { workspaceId: caller.workspaceId, kind: "LINK", status: { in: ["QUEUED", "RUNNING"] } },
           orderBy: { createdAt: "desc" },
           select: { status: true },
         });
-    const ix = await graphOf(deps.db, caller);
-    const counts = await deps.db.conversation.groupBy({ by: ["status"], where: { workspaceId: caller.workspaceId }, _count: true });
+    const ix = await graphOf(deps, caller);
+    const counts = await db.conversation.groupBy({ by: ["status"], where: { workspaceId: caller.workspaceId }, _count: true });
     const n = (s: string) => counts.find((c) => c.status === s)?._count ?? 0;
     const total = counts.reduce((a, c) => a + c._count, 0);
     const analyzed = n("LINKED");
@@ -182,38 +249,44 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
   });
 
   tool("get_conversation_map", C.GetConversationMapInput, C.GetConversationMapOutput, async (args) =>
-    conversationMap(await graphOf(deps.db, caller), args.flowId, args.relationTypes),
+    conversationMap(await graphOf(deps, caller), args.flowId, args.relationTypes),
   );
 
-  tool("trace_topic", C.TraceTopicInput, C.TraceTopicOutput, async (args) => traceTopic(await graphOf(deps.db, caller), args.topic));
+  tool("trace_topic", C.TraceTopicInput, C.TraceTopicOutput, async (args) => traceTopic(await graphOf(deps, caller), args.topic));
 
   tool("find_related", C.FindRelatedInput, C.FindRelatedOutput, async (args) =>
-    findRelated(await graphOf(deps.db, caller), deps.llm, args.text, args.limit),
+    findRelated(await graphOf(deps, caller), deps.llm, args.text, args.limit),
   );
 
-  tool("ask_wiki", C.AskWikiInput, C.AskWikiOutput, async (args) => askWiki(await graphOf(deps.db, caller), deps.llm, args.question));
+  tool("ask_wiki", C.AskWikiInput, C.AskWikiOutput, async (args) => askWiki(await graphOf(deps, caller), deps.llm, args.question));
 
   tool("list_open_threads", C.ListOpenThreadsInput, C.ListOpenThreadsOutput, async (args) => {
-    const ix = await graphOf(deps.db, caller);
+    const ix = await graphOf(deps, caller);
     return { open: openThreads(ix, args.types, args.flowId), recentlyResolved: resolved(ix).slice(0, 10) };
   });
 
   tool("list_proposals", C.ListProposalsInput, C.ListProposalsOutput, async (args) =>
-    listProposals(deps.db, await graphOf(deps.db, caller), caller.workspaceId, args),
+    deps.bundle
+      ? bundleListProposals(deps.bundle, await graphOf(deps, caller), args)
+      : listProposals(dbOf(deps), await graphOf(deps, caller), caller.workspaceId, args),
   );
   tool("decide_proposal", C.DecideProposalInput, C.DecideProposalOutput, (args) =>
-    decideProposal(deps.db, caller.workspaceId, caller.userId, args),
+    decideProposal(dbOf(deps), caller.workspaceId, caller.userId, args),
   );
-  tool("get_page", C.GetPageInput, C.GetPageOutput, async (args) => getPage(deps.db, await graphOf(deps.db, caller), caller.workspaceId, args));
+  tool("get_page", C.GetPageInput, C.GetPageOutput, async (args) =>
+    deps.bundle
+      ? bundleGetPage(deps.bundle, await graphOf(deps, caller), args)
+      : getPage(dbOf(deps), await graphOf(deps, caller), caller.workspaceId, args),
+  );
 
   tool("capture_conversation", C.CaptureConversationInput, C.CaptureConversationOutput, (args) =>
-    captureConversation(deps.db, deps.runner, caller, args),
+    captureConversation(dbOf(deps), runnerOf(deps), caller, args),
   );
   tool("analyze_conversations", C.AnalyzeConversationsInput, C.AnalyzeConversationsOutput, (args) =>
-    analyzeConversations(deps.db, deps.runner, caller, args),
+    analyzeConversations(dbOf(deps), runnerOf(deps), caller, args),
   );
   tool("forget_conversation", C.ForgetConversationInput, C.ForgetConversationOutput, (args) =>
-    forgetConversation(deps.db, deps.runner, caller, args),
+    forgetConversation(dbOf(deps), runnerOf(deps), caller, args),
   );
 
   return server;
@@ -228,7 +301,8 @@ export function mcpRouter(deps: McpDeps): Router {
     const token = own ?? deps.fallbackToken ?? null;
     let caller: Caller | null;
     try {
-      caller = token ? await authenticate(deps.db, token) : null;
+      // 번들 모드는 모든 요청을 읽기 전용 데모 보관함으로 받는다 (접근 제어는 빌더 API 키가 한다).
+      caller = deps.bundle ? BUNDLE_CALLER : token ? await authenticate(dbOf(deps), token) : null;
     } catch (error) {
       // 저장소(DB)에 닿지 못하면 HTML 500 대신 MCP 클라이언트가 읽을 수 있는 오류로 돌려준다.
       console.error("[mcp auth]", error);
@@ -236,7 +310,7 @@ export function mcpRouter(deps: McpDeps): Router {
       return;
     }
     // 대신 쓰는 토큰은 읽기 전용 보관함일 때만 (설정 실수로 쓰기 가능한 보관함이 열리지 않게)
-    if (caller && !own && !caller.readOnly) caller = null;
+    if (caller && !own && !caller.readOnly && !deps.bundle) caller = null;
     if (!caller) {
       res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "연결 토큰이 없거나 올바르지 않습니다." }, id: null });
       return;

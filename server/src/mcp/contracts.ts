@@ -180,15 +180,17 @@ export const PASTE_LIMITS = {
 } as const;
 
 export const AnalyzePastedChatsInput = z.object({
+  // 필수·길이 제한을 스키마에 두면 빌더가 서버에 오기 전에 검증 오류를 그대로 보여 준다.
+  // 비었거나 너무 길면 서버가 안내 문구를 돌려준다.
   text: z
     .string()
-    .min(1)
-    .max(PASTE_LIMITS.maxInputChars)
+    .optional()
     .describe(
       "분석할 대화 원문. 카카오톡 대화 내보내기 텍스트, ChatGPT·Claude 내보내기 JSON, " +
         "또는 '나:'/'AI:'로 시작하는 줄로 적은 대화. 대화가 여럿이면 '---' 줄로 나눈다. " +
         "사용자가 원문 대신 공개 원문 파일 주소(raw.githubusercontent.com, gist.githubusercontent.com, github.com의 파일 주소)를 주면 그 주소 하나만 넣는다. 서버가 그 주소의 원문을 읽어 분석한다. " +
-        "예시 단톡방은 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플)",
+        "예시 단톡방은 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플). " +
+        "첨부한 대화가 길면 질문과 관련된 날짜 구간만 골라 1만 자 안팎으로 넣는다",
     ),
   selfName: z.string().optional().describe("카카오톡 대화에서 본인 이름. 주면 '나'로 표시"),
   question: z

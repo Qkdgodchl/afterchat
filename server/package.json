@@ -25,7 +25,8 @@
     "check:endpoint": "tsx scripts/endpoint-check.ts",
     "budget:today": "tsx --env-file=.env scripts/budget-today.ts",
     "gen:samples": "node scripts/gen-samples.mjs",
-    "export:web": "tsx --env-file-if-exists=.env scripts/export-web.ts"
+    "export:web": "tsx --env-file-if-exists=.env scripts/export-web.ts",
+    "bundle:build": "tsx --env-file=.env scripts/build-bundle.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

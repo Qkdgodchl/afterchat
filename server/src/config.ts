@@ -3,7 +3,13 @@ import { z } from "zod";
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.string().min(1),
+  /**
+   * bundle(기본): 서버 이미지 안의 미리 분석한 결과(data/bundle.json)만 쓴다. 외부 DB·외부 모델을 부르지 않는다 (빌더 호스팅·심사용).
+   * db: PostgreSQL과 Anthropic API를 쓰는 개발·개인 연결용 모드.
+   */
+  DATA_MODE: z.enum(["bundle", "db"]).default("bundle"),
+  /** db 모드에서만 필요 */
+  DATABASE_URL: z.string().optional(),
   /** 비어 있으면 SDK가 다른 자격 증명(ant auth login 등)을 찾는다. */
   ANTHROPIC_API_KEY: z.string().optional(),
   /** 셸에 다른 도구용 ANTHROPIC_BASE_URL이 있어도 따라가지 않도록 주소를 명시한다. */
@@ -39,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n");
     throw new Error(`환경 변수 설정 오류:\n${issues}`);
   }
+  if (parsed.data.DATA_MODE === "db" && !parsed.data.DATABASE_URL) throw new Error("환경 변수 설정 오류:\nDATABASE_URL: db 모드에는 필요합니다");
   if (env === process.env) cached = parsed.data;
   return parsed.data;
 }

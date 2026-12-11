@@ -7,8 +7,15 @@ import { bigrams, wordCoverage, type ClaimRef, type GraphIndex } from "./graph.j
  * 3) 변경·모순·해결 관계로 이어진 기록까지 넓혀  4) 시간순으로 늘어놓는다.
  */
 export function traceTopic(ix: GraphIndex, topic: string) {
+  // 대화 제목과 흐름 제목도 본다 ("독서 앱 가격 정책"의 "독서 앱"은 흐름 제목 "책갈피 독서 앱 개발"에만 나온다).
+  const flowTitle = new Map(ix.g.flows.map((f) => [f.id, f.title]));
   const textOf = (c: { conversationId: string; subject: string; statement: string }) =>
-    new Set([...bigrams(c.subject), ...bigrams(c.statement), ...bigrams(ix.conv.get(c.conversationId)?.title ?? "")]);
+    new Set([
+      ...bigrams(c.subject),
+      ...bigrams(c.statement),
+      ...bigrams(ix.conv.get(c.conversationId)?.title ?? ""),
+      ...bigrams(flowTitle.get(ix.flowOf.get(c.conversationId) ?? "") ?? ""),
+    ]);
   const known = new Set<string>();
   for (const c of ix.claim.values()) for (const b of textOf(c)) known.add(b);
 

@@ -1,6 +1,5 @@
 # Afterchat MCP 서버 — 빌더 "Git 소스 빌드"용 (로컬에서 server/ 를 빌드 위치로 쓸 때. 빌더는 맨 위 Dockerfile을 쓴다).
-# 컨테이너 포트 8000, 경로 /mcp (Streamable HTTP). 상태는 모두 외부 Postgres(DATABASE_URL)에 있다.
-# 마이그레이션은 배포 전에 따로: cd server && npm run db:deploy
+# 컨테이너 포트 8000, 경로 /mcp (Streamable HTTP). 번들 모드(기본): 외부 DB·외부 모델 없이 data/bundle.json만 쓴다.
 # 베이스는 Alpine: Debian 계열 slim 이미지는 zlib(CVE-2023-45853, Critical) 때문에 빌더 취약점 검사를 통과하지 못했다.
 FROM node:24-alpine AS build
 WORKDIR /app
@@ -22,6 +21,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/dist ./dist
+COPY data/bundle.json ./data/bundle.json
 USER node
 EXPOSE 8000
 CMD ["node", "dist/server.js"]
