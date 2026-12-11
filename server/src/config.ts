@@ -11,7 +11,7 @@ const EnvSchema = z.object({
   LLM_MODEL: z.string().default("claude-opus-5-5"),
   LLM_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("low"),
   /** 하루(한국 시각) LLM 사용 상한, 달러. 넘으면 새 계산을 멈춘다. 캐시에 있는 결과는 계속 나간다. */
-  LLM_DAILY_BUDGET_USD: z.coerce.number().positive().default(5),
+  LLM_DAILY_BUDGET_USD: z.coerce.number().positive().default(20),
   /** 프롬프트·설정이 바뀌면 올린다. LLM 캐시와 추출·판정 결과의 버전 키에 들어간다. */
   PIPELINE_REVISION: z.string().default("1"),
   /**

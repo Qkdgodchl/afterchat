@@ -10,7 +10,7 @@ import type { AnalysisRunner } from "../jobs/analysis.js";
 import { LlmError } from "../llm/types.js";
 import { loadGraph } from "../store/analysis.js";
 import { analyzeConversations, captureConversation, forgetConversation } from "../tools/archive.js";
-import { analyzePastedChats } from "../tools/paste.js";
+import { analyzePastedChats, PasteInputError } from "../tools/paste.js";
 import { compactResult } from "./compact.js";
 import { askWiki } from "../views/answer.js";
 import { GraphIndex } from "../views/graph.js";
@@ -64,7 +64,7 @@ const DESCRIPTIONS = {
 export const SERVER_INSTRUCTIONS = [
   "Afterchat은 AI 대화와 카카오톡 대화에서 결정, 바뀐 결정, 안 풀린 질문, 대화 사이의 관계를 찾아 근거와 함께 보여 주고, 사용자가 승인한 것만 위키 문서로 남긴다.",
   "데이터 처리:",
-  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석하고, 결과를 돌려줄 때만 원래 이름으로 되돌린다 (이름 표는 저장하지 않는다). 분석 결과(가명 상태의 요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
+  "- 붙여 넣은 대화(analyze_pasted_chats): 원문은 저장하지 않는다. 카카오톡 참여자 실명은 참여자1, 참여자2처럼 가명으로 바꾼 뒤 분석하고, 결과를 돌려줄 때만 원래 이름으로 되돌린다 (이름 표는 저장하지 않는다). 전화번호·계좌번호처럼 보이는 숫자는 분석 전에 가린다. 분석 결과(가명 상태의 요약과 짧은 인용)는 같은 입력에 같은 답을 주기 위해 서버 DB 캐시에 30일 동안 남았다가 자동으로 지워진다.",
   "- 보관한 대화(capture_conversation): 사용자가 저장을 요청한 대화만 보관하며, 사용자가 forget_conversation으로 지울 때까지 남는다. 지우면 그 대화에서 나온 기록, 관계, 위키 근거도 함께 지워진다.",
   "- 저장 위치: PostgreSQL (Neon, 싱가포르 리전). 분석에는 Anthropic Claude API를 쓰며, 분석할 내용이 그 API로 전송된다.",
   "- 데모 보관함은 가상 인물의 예시 대화이며 읽기 전용이다.",
@@ -106,7 +106,7 @@ export interface BuildOptions {
 }
 
 export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions = {}): McpServer {
-  const server = new McpServer({ name: "afterchat", version: "0.1.5" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "afterchat", version: "0.1.6" }, { instructions: SERVER_INSTRUCTIONS });
 
   function tool<I extends z.ZodObject, O extends z.ZodObject>(
     name: keyof typeof DESCRIPTIONS & C.ToolName,
@@ -133,7 +133,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
           if (error instanceof BudgetExceededError) {
             return fail("오늘 새로 분석할 수 있는 양을 다 썼습니다. 이미 분석한 대화는 그대로 볼 수 있고, 새 대화 분석은 내일 다시 할 수 있습니다.");
           }
-          if (error instanceof WikiError) return fail(error.message);
+          if (error instanceof WikiError || error instanceof PasteInputError) return fail(error.message);
           if (error instanceof ImportFormatError) return fail(`대화를 읽지 못했습니다: ${error.message}`);
           if (error instanceof LlmError && error.reason === "refusal") return fail("이 내용은 분석할 수 없습니다.");
           console.error(`[${name}]`, error);

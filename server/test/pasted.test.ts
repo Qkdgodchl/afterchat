@@ -100,3 +100,21 @@ describe("붙여 넣은 대화", () => {
     expect(notes[0]).toMatch(/최근 부분만/);
   });
 });
+
+describe("즉석 분석 입력 안내", () => {
+  const noLlm = {} as never; // 안내로 끝나면 LLM을 부르지 않는다
+
+  it("원문이 비면 검증 오류 대신 날짜 구간을 골라 달라는 안내를 낸다", async () => {
+    const { analyzePastedChats, PasteInputError, EMPTY_PASTE_MESSAGE } = await import("../src/tools/paste.js");
+    for (const text of [undefined, "", "   \n "]) {
+      await expect(analyzePastedChats(noLlm, { text })).rejects.toThrow(PasteInputError);
+    }
+    await expect(analyzePastedChats(noLlm, {})).rejects.toThrow(EMPTY_PASTE_MESSAGE);
+  });
+
+  it("너무 긴 원문은 최근 구간만 붙여 달라고 안내한다", async () => {
+    const { analyzePastedChats, TOO_LONG_PASTE_MESSAGE } = await import("../src/tools/paste.js");
+    const { PASTE_LIMITS } = await import("../src/mcp/contracts.js");
+    await expect(analyzePastedChats(noLlm, { text: "가".repeat(PASTE_LIMITS.maxInputChars + 1) })).rejects.toThrow(TOO_LONG_PASTE_MESSAGE);
+  });
+});
