@@ -188,3 +188,18 @@ button.rel:active { transform: scale(0.99); }
 .sr-only button { font: inherit; text-align: left; padding: 6px 4px; background: none; border: 0; color: inherit; }
 .pill-old { display: inline-block; font-size: 11px; font-weight: 700; color: #8a5a00; background: #fff1d6; border-radius: 999px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
 .items li.superseded .stmt { color: #77736b; }
+
+/* 흐름 시트: 결정이 바뀐 순서 */
+.timeline { list-style: none; padding: 0 0 0 14px; margin: 6px 0 4px; border-left: 2px solid var(--rule); }
+.timeline .step { position: relative; margin: 0 0 14px; padding-left: 10px; }
+.timeline .step::before { content: ""; position: absolute; left: -21px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: rgb(214, 140, 40); box-shadow: 0 0 0 3px rgba(255, 253, 249, 0.95); }
+.timeline .step.contradicts::before { background: rgb(206, 64, 92); }
+.timeline .step.resolves::before { background: rgb(44, 150, 110); }
+.timeline .step-head { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+.timeline .step-head time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline p { margin: 4px 0; font-size: 14px; line-height: 1.45; }
+.timeline .step-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 11.5px; line-height: 18px; color: var(--muted); background: rgba(29, 35, 32, 0.06); white-space: nowrap; vertical-align: 1px; }
+.timeline .was .step-text { color: var(--muted); }
+.timeline .supersedes .was .step-text { text-decoration: line-through; text-decoration-color: rgba(93, 102, 97, 0.45); }
+.timeline .now .step-text { font-weight: 600; }
+.timeline .why { font-size: 12.5px; color: var(--muted); }

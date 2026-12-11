@@ -16,7 +16,7 @@ import { kstDate } from "../engine/text.js";
 export const COMPACT_BUDGET = 4_500;
 
 /** 길이가 넘쳐도 자르지 않는 문자열 필드 */
-const KEEP_WHOLE = new Set(["notice", "mapText", "timelineText"]);
+const KEEP_WHOLE = new Set(["notice", "mapText", "timelineText", "catchUpText", "ledgerText"]);
 
 interface Plan {
   /** 앞에 둘 키 순서. 나머지 키는 뒤에 원래 순서대로 */
@@ -29,7 +29,7 @@ interface Plan {
 
 const PLANS: Record<string, Plan> = {
   analyze_pasted_chats: {
-    order: ["answer", "notice", "notes", "schedule", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "conversations", "relations"],
+    order: ["answer", "catchUp", "commitments", "notice", "notes", "schedule", "flows", "relationCounts", "decisions", "open", "resolved", "conflicts", "conversations", "relations"],
     trim: ["relations", "conversations", "resolved", "open", "decisions", "conflicts", "flows"],
     // 위키 초안은 결정·열린 항목과 같은 내용의 긴 글이라 압축 예산을 먹는다. 단톡방용으로는 공지 초안(notice)이 대신한다.
     drop: ["stored", "wikiDrafts"],
@@ -40,6 +40,12 @@ const PLANS: Record<string, Plan> = {
   },
   trace_topic: { order: ["topic", "current", "timelineText", "timeline"], trim: ["timeline"] },
   list_schedule: { order: ["asOf", "upcoming", "past"], trim: ["past", "upcoming"] },
+  // 글자 정리(catchUpText)가 목록 내용을 담고 있으므로 넘치면 목록부터 덜어 낸다.
+  catch_up: {
+    order: ["since", "asOf", "conversationCount", "catchUpText", "changed", "decided", "resolved", "opened", "conflicts", "upcoming"],
+    trim: ["upcoming", "opened", "decided", "resolved", "conflicts", "changed"],
+  },
+  list_commitments: { order: ["asOf", "ledgerText", "people"], trim: ["people"] },
   find_related: { order: ["conflicts", "related"], trim: ["related", "conflicts"] },
   list_open_threads: { order: ["open", "recentlyResolved"], trim: ["recentlyResolved", "open"] },
   ask_wiki: { order: ["answer", "confident", "citations"], trim: ["citations"] },
@@ -65,6 +71,10 @@ const OMITTED_LABEL: Record<string, string> = {
   conflicts: "어긋나는 결정",
   citations: "인용",
   proposals: "위키 제안",
+  changed: "바뀐 결정",
+  decided: "새로 정한 것",
+  opened: "새로 생긴 질문·할 일",
+  people: "사람별 목록(내용은 ledgerText에 있음)",
 };
 
 /** 관계도에서 덜어 낼 때 남길 순서: 결정 변경·모순·해결이 먼저, 같은 프로젝트는 마지막 */

@@ -203,6 +203,15 @@ export const AnalyzePastedChatsInput = z.object({
     .string()
     .optional()
     .describe("붙여 넣은 대화에 대해 사용자가 물은 것 (예: '회비 얼마로 하기로 했지?'). 주면 answer에 근거와 함께 답한다. 전체 정리만 원하면 생략"),
+  since: z
+    .string()
+    .optional()
+    .describe("'11/20 이후 뭐 바뀌었어?', '나 일주일 못 봤는데'처럼 놓친 사이를 물을 때 그 날짜 (예: 11/20). 주면 catchUp에 그 날짜 이후 달라진 것만 모은다"),
+  days: z.number().int().optional().describe("since 대신 '최근 N일' (예: 일주일 → 7). 주면 catchUp을 만든다"),
+  byPerson: z
+    .boolean()
+    .optional()
+    .describe("'누가 뭐 하기로 했어?', '아직 안 한 사람 있어?'처럼 사람별 맡은 일을 물을 때 true. commitments에 사람별 약속 장부를 넣는다"),
 });
 export const ScheduleItemSchema = z.object({
   date: z.string().describe("한국 날짜 YYYY-MM-DD"),
@@ -222,6 +231,62 @@ export const ListScheduleInput = z.object({
   flowId: z.string().optional().describe("흐름 하나만 볼 때 (get_conversation_map의 흐름 id)"),
 });
 export const ListScheduleOutput = ScheduleSchema;
+
+export const CatchUpSchema = z.object({
+  since: z.string().nullable().describe("이 날짜(포함) 이후의 대화만 본다. YYYY-MM-DD"),
+  asOf: z.string().nullable().describe("기준 날짜: 대화의 마지막 날짜 (오늘 날짜가 아니다)"),
+  conversationCount: z.number().int().describe("기간 안의 대화 수"),
+  changed: z
+    .array(z.object({ before: ClaimRefSchema.nullable(), now: ClaimRefSchema, flow: z.string().nullable() }))
+    .describe("기간 안에 바뀐 결정: 전(그 날짜 전에 알던 결정) → 지금"),
+  decided: z.array(ClaimRefSchema).describe("기간 안에 새로 정한 것"),
+  resolved: z.array(z.object({ claim: ClaimRefSchema, resolvedBy: ClaimRefSchema })).describe("기간 안에 풀린 질문·끝난 할 일"),
+  opened: z.array(ClaimRefSchema).describe("기간 안에 새로 생긴, 아직 열린 질문과 할 일"),
+  conflicts: z.array(z.object({ a: ClaimRefSchema, b: ClaimRefSchema, explanation: z.string() })),
+  upcoming: z.array(ScheduleItemSchema).describe("다가오는 일정 (최대 5개)"),
+  catchUpText: z.string().describe("답에 그대로 옮기는 글자 정리 (코드 블록). 같은 분석이면 글자 하나까지 같다"),
+});
+
+export const CatchUpInput = z.object({
+  since: z
+    .string()
+    .optional()
+    .describe("이 날짜부터 달라진 것 (예: 2026-11-20, 11/20, 11월 20일). 연도가 없으면 대화의 마지막 날짜 기준으로 정한다"),
+  days: z.number().int().optional().describe("since 대신 '최근 N일'. 둘 다 없으면 마지막 대화 날짜까지 최근 7일"),
+  topic: z.string().optional().describe("주제 하나만 볼 때 그 낱말 (예: 송년회, 독서 앱). 맞는 흐름이 없으면 전체를 본다"),
+  flowId: z.string().optional().describe("흐름 하나만 볼 때 (get_conversation_map의 흐름 id)"),
+});
+export const CatchUpOutput = CatchUpSchema;
+
+export const CommitmentItemSchema = z.object({
+  task: z.string().describe("맡은 사람 이름을 뗀 할 일"),
+  state: z.enum(["OPEN", "OVERDUE", "DONE"]).describe("OPEN 남음, OVERDUE 기한 지남(끝났다는 기록 없음), DONE 끝남"),
+  saidAt: z.string().nullable().describe("처음 나온 대화 날짜 (월/일)"),
+  due: z.string().nullable().describe("문장에 나온 기한"),
+  doneBy: ClaimRefSchema.nullable().describe("끝났다는 기록"),
+  doneAt: z.string().nullable(),
+  flow: z.string().nullable(),
+  claim: ClaimRefSchema,
+});
+export const LedgerSchema = z.object({
+  asOf: z.string().nullable().describe("기준 날짜: 대화의 마지막 날짜"),
+  people: z.array(
+    z.object({
+      person: z.string(),
+      open: z.number().int().describe("남은 일 (기한 지남 포함)"),
+      overdue: z.number().int(),
+      done: z.number().int(),
+      items: z.array(CommitmentItemSchema),
+    }),
+  ),
+  ledgerText: z.string().describe("답에 그대로 옮기는 사람별 약속 장부 (코드 블록). 같은 분석이면 글자 하나까지 같다"),
+});
+export const ListCommitmentsInput = z.object({
+  person: z.string().optional().describe("한 사람만 볼 때 (예: 지호, 나)"),
+  topic: z.string().optional().describe("주제 하나만 볼 때 그 낱말 (예: 송년회, 독서 앱). 맞는 흐름이 없으면 전체를 본다"),
+  flowId: z.string().optional().describe("흐름 하나만 볼 때 (get_conversation_map의 흐름 id)"),
+});
+export const ListCommitmentsOutput = LedgerSchema;
 
 export const AnalyzePastedChatsOutput = z.object({
   answer: z
@@ -260,6 +325,24 @@ export const AnalyzePastedChatsOutput = z.object({
   open: z.array(ClaimRefSchema).describe("아직 열린 질문과 할 일"),
   resolved: z.array(z.object({ claim: ClaimRefSchema, resolvedBy: ClaimRefSchema })),
   notes: z.array(z.string()).describe("잘린 대화, 읽지 못한 줄 같은 안내"),
+  catchUp: z
+    .object({
+      since: z.string().nullable(),
+      asOf: z.string().nullable(),
+      conversationCount: z.number().int(),
+      counts: z.object({ changed: z.number().int(), decided: z.number().int(), resolved: z.number().int(), opened: z.number().int() }),
+      catchUpText: z.string().describe("답에 그대로 옮기는 글자 정리 (코드 블록)"),
+    })
+    .nullable()
+    .describe("since나 days를 줬을 때만: 그 날짜 이후 바뀐 결정(전 → 지금), 새로 정한 것, 풀린 것, 새 질문·할 일"),
+  commitments: z
+    .object({
+      asOf: z.string().nullable(),
+      people: z.array(z.object({ person: z.string(), open: z.number().int(), overdue: z.number().int(), done: z.number().int() })),
+      ledgerText: z.string().describe("답에 그대로 옮기는 사람별 약속 장부 (코드 블록)"),
+    })
+    .nullable()
+    .describe("byPerson이 true일 때만: 사람별 맡은 일과 끝났는지"),
   schedule: ScheduleSchema.describe("대화에 나온 약속·마감·출발일을 날짜순으로 (결정·할 일 문장에서 읽은 날짜)"),
   notice: z
     .string()
@@ -380,6 +463,8 @@ export const TOOL_CONTRACTS = {
   ask_wiki: { access: "read", input: AskWikiInput, output: AskWikiOutput },
   list_open_threads: { access: "read", input: ListOpenThreadsInput, output: ListOpenThreadsOutput },
   list_schedule: { access: "read", input: ListScheduleInput, output: ListScheduleOutput },
+  catch_up: { access: "read", input: CatchUpInput, output: CatchUpOutput },
+  list_commitments: { access: "read", input: ListCommitmentsInput, output: ListCommitmentsOutput },
   list_proposals: { access: "read", input: ListProposalsInput, output: ListProposalsOutput },
   decide_proposal: { access: "write", input: DecideProposalInput, output: DecideProposalOutput },
   get_page: { access: "read", input: GetPageInput, output: GetPageOutput },

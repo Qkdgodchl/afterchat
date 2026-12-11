@@ -143,3 +143,20 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
   const union = a.size + b.size - inter;
   return union === 0 ? 0 : inter / union;
 }
+
+/**
+ * 주제어("송년회", "독서 앱")에 가장 맞는 흐름 id. 흐름 제목·요약과 낱말이 절반 이상 겹치는 흐름 중 가장 잘 맞는 것.
+ * 맞는 흐름이 없으면 undefined (전체를 본다).
+ */
+export function flowByTopic(ix: GraphIndex, topic: string | undefined): string | undefined {
+  const t = topic?.trim();
+  if (!t) return undefined;
+  const scored = ix.g.flows
+    .map((f) => ({
+      id: f.id,
+      score: Math.max(wordCoverage(t, bigrams(f.title)), wordCoverage(t, new Set([...bigrams(f.title), ...bigrams(f.summary ?? "")])) * 0.9),
+    }))
+    .filter((x) => x.score >= 0.5)
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return scored[0]?.id;
+}

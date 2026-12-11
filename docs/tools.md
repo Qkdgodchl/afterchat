@@ -10,7 +10,7 @@
 
 | 성격 | 뜻 | 도구 |
 |---|---|---|
-| `read` | 보관함을 읽기만 함 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `find_related`, `ask_wiki`, `list_open_threads`, `list_schedule`, `list_proposals`, `get_page` |
+| `read` | 보관함을 읽기만 함 | `get_analysis_status`, `get_conversation_map`, `trace_topic`, `find_related`, `ask_wiki`, `list_open_threads`, `list_schedule`, `catch_up`, `list_commitments`, `list_proposals`, `get_page` |
 | `stateless` | 보관함을 쓰지 않고 입력만으로 답함 | `analyze_pasted_chats` |
 | `write` | 보관함을 바꿈 | `capture_conversation`, `analyze_conversations`, `decide_proposal`, `forget_conversation` |
 
@@ -22,7 +22,7 @@
 | 도구 | 상태 | 비고 |
 |---|---|---|
 | `analyze_pasted_chats` | ✅ | 카카오톡·JSON·일반 텍스트. 흐름마다 위키 초안(`wikiDrafts`)도 돌려준다. 단톡방 8일치(대화 8개) 첫 분석 약 25초 (추출 10 · 개념 묶기 5 · 판정 6 · 흐름 이름 5), 같은 입력 재요청은 캐시로 1초. 측정: `npm run time:paste -- <파일>` |
-| `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads`, `list_schedule` | ✅ | LLM 없음 (저장된 분석 결과만 읽음). `list_schedule`과 글자 그림(`mapText`, `timelineText`)은 서버 0.3.2부터 |
+| `get_analysis_status`, `get_conversation_map`, `trace_topic`, `list_open_threads`, `list_schedule`, `catch_up`, `list_commitments` | ✅ | LLM 없음 (저장된 분석 결과만 읽음). `list_schedule`과 글자 그림(`mapText`, `timelineText`)은 서버 0.3.2부터, `catch_up`·`list_commitments`는 0.3.3부터 |
 | `find_related`, `ask_wiki` | ✅ | 후보 찾기는 글자 겹침, 모순 판단·답변 문장만 LLM (캐시) |
 | `capture_conversation`, `analyze_conversations`, `forget_conversation` | ✅ | 개인 연결용. 분석은 뒤에서 작업(jobs)으로 돌고 `get_analysis_status`로 확인. 읽기 전용 보관함에서는 `READ_ONLY_MESSAGE`로 거절. 확인: `npm run check:write` |
 | `list_proposals`, `decide_proposal`, `get_page` | ✅ | 위키. 흐름 하나 = 문서 하나. 본문(유효한 결정·바뀐 이력·안 풀린 것·해결·모순·관련 대화)은 분석 결과로 코드가 만들고 문장마다 인용 [n], 개요는 흐름 요약(캐시). 분석이 끝나면 새 문서/갱신 제안이 올라오고 승인해야 반영. 데모 보관함은 시드할 때 흐름마다 올라온 제안을 모두 승인해 둔다 (그래서 데모에서 `list_proposals`는 보통 빈 목록이다). `get_page`는 제목 일부나 주제어("가격")로도 찾는다 |
@@ -97,7 +97,7 @@
   ---
   나: 연 구독으로 바꾸자
   ```
-- 출력: `answer`(질문을 줬을 때), `conversations`, `flows`, `relations`, `decisions`(지금 유효한 결정과 대체된 이전 결정), `conflicts`, `open`, `resolved`, `notes`, `schedule`(대화에 나온 날짜, `list_schedule`과 같은 모양, 서버 0.3.2), `notice`, `wikiDrafts`, `stored: false`
+- 출력: `answer`(질문을 줬을 때), `conversations`, `flows`, `relations`, `decisions`(지금 유효한 결정과 대체된 이전 결정), `conflicts`, `open`, `resolved`, `notes`, `schedule`(대화에 나온 날짜, `list_schedule`과 같은 모양, 서버 0.3.2), `catchUp`(`since`·`days`를 줬을 때, 서버 0.3.3), `commitments`(`byPerson: true`일 때, 서버 0.3.3), `notice`, `wikiDrafts`, `stored: false`
 - **공지 초안** (`notice`, 서버 0.2.0): 단톡방에 그대로 올릴 글. 제목 줄 + 정해진 것(바뀐 결정을 먼저, 날짜와 바로 앞 결정) + 확인이 필요한 것(모순) + 아직 안 정한 것(질문) + 맡은 일(할 일). LLM 없이 분석 결과로만 만들어(`server/src/views/notice.ts`) 같은 입력이면 같은 글이다. 최대 1,500자, 정리할 것이 없으면 null. 압축 응답에서는 `answer` 다음 맨 앞에 두고 자르지 않으며, 같은 내용의 긴 글인 `wikiDrafts`는 뺀다.
 - 카카오톡 단톡방은 6시간 이상 끊기면 다른 대화로 나눠 관계를 찾습니다. 분석에는 `참여자N` 가명만 쓰고, 응답에서는 원래 이름으로 되돌립니다. 하루치 대화(나뉘지 않은 대화 하나)는 대화 사이 관계가 없으므로 결정·할 일·질문만 나옵니다.
 - 같은 텍스트를 다시 보내면 캐시 덕에 같은 결과가 나옵니다.
@@ -165,6 +165,20 @@
 - 읽는 규칙: "12월 19일", "12/15"처럼 달이 있는 날짜를 먼저 쓰고, "11월 27일부터 30일까지", "13일~14일"은 기간으로 읽는다. 달 없이 "13일 오전 7시", "12일에"만 쓴 날짜는 결정·할 일·질문에서만 읽고, 같은 흐름에 달과 함께 쓴 같은 날이 있으면 그 달로, 없으면 대화 날짜 이후 처음 오는 그날로 본다. "7일 무료 체험", "1박 2일", "12일, 19일 둘 다 가능"은 날짜로 읽지 않는다. 원문에 쓴 요일이 달력과 다르면 요일을 붙이지 않는다.
 - **오늘이 아니라 대화의 마지막 날짜를 기준으로** 다가오는 것과 지난 것을 나눈다. 심사일이 달라도 같은 답이 나온다.
 
+### `catch_up`
+어떤 날짜 이후에 달라진 것만 모아 돌려줍니다 (서버 0.3.3, `server/src/views/catchup.ts`). "안 읽은 메시지 요약"이 아니라 그 사이 **바뀐 결정**을 찾는 도구입니다. LLM을 부르지 않습니다.
+
+- 입력: `since`("11/20", "11월 20일", "2026-11-20"), `days`(since 대신 최근 N일), `topic`(주제 낱말로 흐름 하나만), `flowId`. 둘 다 없으면 마지막 대화 날짜까지 최근 7일.
+- 출력: `since`, `asOf`, `conversationCount`, `changed`(전 → 지금. "전"은 그 날짜 전에 알던 결정 중 지금 결정과 가장 비슷한 것), `decided`(새로 정한 것), `resolved`(풀린 질문·끝난 할 일), `opened`(새로 생긴 질문·할 일), `conflicts`, `upcoming`(다가오는 일정 5개), `catchUpText`(답에 그대로 옮기는 글자 정리)
+- 연도 없는 날짜는 대화의 마지막 날짜의 연도로 보고, 그보다 두 달 넘게 뒤면 전해로 본다. 기준은 오늘이 아니라 대화의 마지막 날짜다.
+
+### `list_commitments`
+사람별 약속 장부: 누가 무엇을 맡았고 끝냈는지 (서버 0.3.3, `server/src/views/commitments.ts`). LLM을 부르지 않습니다.
+
+- 입력: `person`(한 사람만), `topic`(주제 낱말로 흐름 하나만), `flowId`
+- 출력: `asOf`, `people`(사람마다 `open`·`overdue`·`done`과 항목: `task`, `state`(OPEN·OVERDUE·DONE), `saidAt`, `due`, `doneBy`(끝났다는 기록), `doneAt`), `ledgerText`(답에 그대로 옮기는 장부)
+- 맡은 사람: 기록 문장이 대화에 나온 이름으로 시작하면("지호가 …", "참여자3: …") 그 사람, AI와 나눈 대화의 할 일은 "나", 그 밖에는 근거 메시지를 쓴 사람. 끝남은 분석에서 해결(RESOLVED)된 할 일이고, 기한(일정과 같은 규칙으로 읽음)이 지났는데 끝났다는 기록이 없으면 기한 지남. 더 새 기록으로 바뀐 할 일은 뺀다.
+
 ## 위키
 
 ### `list_proposals`
@@ -221,6 +235,8 @@
 | S9 | "예시 동아리 단톡방 내용으로 단톡방에 올릴 공지 써줘" | `analyze_pasted_chats` (text=`sample:club-trip`, question 없음) → `notice`를 그대로 |
 | S10 | "예시 동아리 단톡방에서 정한 거, 바뀐 거, 아직 안 정한 거 정리해줘" | `analyze_pasted_chats` (text=`sample:club-trip`) |
 | S12 | "다가오는 일정 있어?" | `list_schedule` (인자 없음, 서버 0.3.2) |
+| S13 | "11/20 이후로 뭐 바뀌었어?" | `catch_up` (since="11/20", 서버 0.3.3) |
+| S14 | "송년회에서 누가 뭐 하기로 했어?" | `list_commitments` (topic="송년회", 서버 0.3.3) |
 | S11 | "안녕, 뭘 할 수 있어?" | 도구 없음 (고정 안내문) |
 
 S7·S9·S10·S7-url은 서버 0.2.0 이상(예시 단톡방 이름, 공지 초안), S1·S6은 0.2.1(한국 날짜), S1·S2는 지시문 v2.2가 필요하다 (`scenarios.json`의 `needs`). 0.1.x로 제출하면 S7-paste(원문 붙여 넣기)를 쓴다. 모두 `read`/`stateless`라 몇 번을 반복해도 보관함이 바뀌지 않는다. 번호는 설계 0004에서 기획서 순서(관심 흐름 → 내 대화 → 단톡방)에 맞춰 새로 매겼다. 12/11 저녁 이전의 `endpoint-results` 파일은 옛 번호다.

@@ -163,12 +163,45 @@ sheet.addEventListener("toggle", (e) => {
   if (e.detail && e.detail.open === false && lastFocus && lastFocus.focus) lastFocus.focus();
 });
 
+// 분석 근거는 두 대화를 A·B로 부른다. 화면에서는 앞 대화·뒤 대화로 읽히게 바꾼다.
+const plainRationale = (t) => String(t).replace(/(^|[^A-Za-z])A(?=에서|의 |는 |가 |와 |\))/g, "$1앞 대화").replace(/(^|[^A-Za-z])B(?=에서|의 |는 |가 |와 |\))/g, "$1뒤 대화");
+
+// 흐름 안에서 결정이 바뀌거나(SUPERSEDES) 어긋나거나(CONTRADICTS) 풀린(RESOLVES) 순서. 바뀐 쪽 대화 날짜순.
+const TIMELINE_TYPES = ["SUPERSEDES", "CONTRADICTS", "RESOLVES"];
+function flowTimeline(flowId) {
+  const steps = (archive?.map?.relations || [])
+    .filter((r) => TIMELINE_TYPES.includes(r.type) && r.fromClaim && r.toClaim)
+    .filter((r) => flowOfConv.get(r.to?.id) === flowId || flowOfConv.get(r.from?.id) === flowId)
+    .sort((a, b) => (a.to.startedAt < b.to.startedAt ? -1 : a.to.startedAt > b.to.startedAt ? 1 : 0));
+  if (steps.length === 0) return null;
+  const verb = { SUPERSEDES: "결정이 바뀜", CONTRADICTS: "서로 어긋남", RESOLVES: "풀림" };
+  const before = { SUPERSEDES: "전", CONTRADICTS: "앞 결정", RESOLVES: "열려 있던 것" };
+  const after = { SUPERSEDES: "지금", CONTRADICTS: "뒤 결정", RESOLVES: "풀린 내용" };
+  return h(
+    "ol",
+    { class: "timeline" },
+    steps.map((r) =>
+      h(
+        "li",
+        { class: `step ${r.type.toLowerCase()}` },
+        h("div", { class: "step-head" }, h("time", { datetime: r.to.startedAt, text: md(r.to.startedAt) }), h("b", { text: verb[r.type] })),
+        h("p", { class: "was" }, h("span", { class: "step-tag", text: `${before[r.type]} ${md(r.from.startedAt)}` }), h("span", { class: "step-text", text: r.fromClaim })),
+        h("p", { class: "now" }, h("span", { class: "step-tag", text: `${after[r.type]} ${md(r.to.startedAt)}` }), h("span", { class: "step-text", text: r.toClaim })),
+        r.rationale ? h("p", { class: "why", text: plainRationale(r.rationale) }) : null,
+      ),
+    ),
+  );
+}
+
 function flowSheet(flow) {
   const page = pageOfFlow.get(flow.id);
   const list = convs.filter((c) => c.flowId === flow.id).sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1));
+  const timeline = flowTimeline(flow.id);
   openSheet(
     h("h3", { text: flow.title }),
     h("p", { class: "small", text: `대화 ${flow.conversationCount}개 · ${md(flow.firstAt)}~${md(flow.lastAt)}${page ? ` · 정리 문서 v${page.version}` : ""}` }),
+    timeline ? h("h4", { text: "결정이 바뀐 순서" }) : null,
+    timeline,
     page ? renderPage(page) : h("p", { class: "small", text: "이 흐름의 정리 문서가 아직 없습니다." }),
     h("h4", { text: `이 흐름의 대화 ${list.length}개` }),
     h("ul", { class: "convs" }, list.map((c) => h("li", {}, h("time", { datetime: c.startedAt, text: md(c.startedAt) }), h("span", { text: c.title })))),

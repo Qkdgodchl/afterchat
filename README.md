@@ -44,7 +44,7 @@ Afterchat은 대화(AI 대화든 카카오톡 단톡방이든)를 읽고 이런 
 ```
 사용자 ──POST /agent/v1/run──▶ [빌더 Agent]
                                  채팅 입력 → 에이전트 카드 (Claude, 도구 고르기와 답 문장) → 채팅 출력
-                                                 ▲ 도구 10개
+                                                 ▲ 도구 12개
                                             MCP 도구 카드
                                                  │ Streamable HTTP
                                [Afterchat MCP 서버, 빌더 안 컨테이너, 번들 모드]

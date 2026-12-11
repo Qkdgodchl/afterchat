@@ -32,11 +32,11 @@ const data = (r: Awaited<ReturnType<Client["callTool"]>>) => r.structuredContent
 const text = (r: Awaited<ReturnType<Client["callTool"]>>) => (r.content as Array<{ text: string }>)[0]!.text;
 
 describe.skipIf(!hasBundle)("번들 모드 (외부 DB·외부 모델 없음)", () => {
-  it("읽기 도구 10개만 내놓고, 서버 안내문에 외부로 나가는 요청이 없다고 적는다", async () => {
+  it("읽기 도구 12개만 내놓고, 서버 안내문에 외부로 나가는 요청이 없다고 적는다", async () => {
     const client = await connect();
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
-      ["analyze_pasted_chats", "ask_wiki", "find_related", "get_analysis_status", "get_conversation_map", "get_page", "list_open_threads", "list_proposals", "list_schedule", "trace_topic"].sort(),
+      ["analyze_pasted_chats", "ask_wiki", "catch_up", "find_related", "get_analysis_status", "get_conversation_map", "get_page", "list_commitments", "list_open_threads", "list_proposals", "list_schedule", "trace_topic"].sort(),
     );
     expect(client.getInstructions()).toContain("외부 모델 API를 부르지 않고 외부 데이터베이스를 쓰지 않는다");
   });

@@ -9,6 +9,8 @@ import { answerPasted } from "../views/answer.js";
 import { buildNotice } from "../views/notice.js";
 import { conflicts, decisions, openThreads, resolved } from "../views/summary.js";
 import { schedule } from "../views/schedule.js";
+import { catchUp } from "../views/catchup.js";
+import { commitments } from "../views/commitments.js";
 import { buildPage } from "../wiki/page.js";
 import { restoreNames, toAliases } from "./names.js";
 import { redactNumbers } from "./redact.js";
@@ -69,6 +71,12 @@ export async function analyzePastedChats(
   const question = input.question?.trim();
   const answer = question ? await answerPasted(ix, cached, toAliases(question, names)) : null;
 
+  // 놓친 사이 달라진 것 (since·days를 줬을 때만)
+  const wantCatchUp = !!input.since?.trim() || (input.days ?? 0) > 0;
+  const caught = wantCatchUp ? catchUp(ix, { since: input.since, days: input.days }) : null;
+  // 사람별 약속 장부 (byPerson일 때만)
+  const ledger = input.byPerson ? commitments(ix) : null;
+
   if (conversations.length === 1) notes.push("대화가 하나라 대화 사이의 관계는 찾지 않았습니다. '---' 줄로 여러 대화를 나눠 붙여 넣으면 관계를 찾습니다.");
 
   return restoreNames(names, {
@@ -86,6 +94,23 @@ export async function analyzePastedChats(
     open: openThreads(ix),
     resolved: resolved(ix),
     notes,
+    catchUp: caught && {
+      since: caught.since,
+      asOf: caught.asOf,
+      conversationCount: caught.conversationCount,
+      counts: {
+        changed: caught.changed.length,
+        decided: caught.decided.length,
+        resolved: caught.resolved.length,
+        opened: caught.opened.length,
+      },
+      catchUpText: caught.catchUpText,
+    },
+    commitments: ledger && {
+      asOf: ledger.asOf,
+      people: ledger.people.map(({ person, open, overdue, done }) => ({ person, open, overdue, done })),
+      ledgerText: ledger.ledgerText,
+    },
     // 대화에 나온 날짜를 날짜순으로 (LLM 없이 기록 문장에서 읽는다)
     schedule: schedule(ix),
     // 단톡방에 그대로 올릴 공지 초안 (LLM 없이 분석 결과로 만든다)

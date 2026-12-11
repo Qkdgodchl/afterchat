@@ -18,6 +18,8 @@ import { analysisSummary, conversationMap } from "../views/map.js";
 import { findRelated } from "../views/related.js";
 import { openThreads, resolved } from "../views/summary.js";
 import { schedule } from "../views/schedule.js";
+import { catchUp } from "../views/catchup.js";
+import { commitments } from "../views/commitments.js";
 import { traceTopic } from "../views/trace.js";
 import { decideProposal, getPage, listProposals, WikiError } from "../wiki/store.js";
 import type { Bundle } from "../offline/bundle.js";
@@ -57,6 +59,13 @@ const DESCRIPTIONS = {
   list_schedule:
     "대화에 나온 약속·마감·출발일 같은 날짜를 날짜순으로 볼 때 쓴다 ('다가오는 일정', '언제까지 뭐 해야 해?', '이번 달 약속'). " +
     "대화의 마지막 날짜(asOf)를 기준으로 다가오는 것(upcoming)과 지난 것(past)으로 나누고, 기한이 지났는데 끝났다는 기록이 없는 할 일은 overdue로 표시한다. 오늘 날짜를 기준으로 나누지 않는다.",
+  catch_up:
+    "어떤 날짜 이후에 달라진 것만 볼 때 쓴다 ('11/20 이후 뭐 바뀌었어?', '나 일주일 못 봤는데 뭐 달라졌어?', '지난주 이후 새로 정한 거'). " +
+    "그 사이 바뀐 결정을 전(그 날짜 전에 알던 결정) → 지금으로, 새로 정한 것, 풀린 질문·끝난 할 일, 새로 생긴 질문·할 일, 서로 어긋나는 결정, 다가오는 일정을 근거와 함께 돌려준다. " +
+    "catchUpText는 답에 그대로 옮기는 글자 정리다. 날짜를 말하지 않았으면 since 없이 부른다 (마지막 대화 날짜까지 최근 7일). 기준은 오늘이 아니라 대화의 마지막 날짜다.",
+  list_commitments:
+    "사람별로 누가 무엇을 맡았고 끝냈는지 볼 때 쓴다 ('누가 뭐 하기로 했어?', '아직 안 한 사람 있어?', '지호가 맡은 거', '내 할 일'). " +
+    "사람마다 남은 일, 기한 지난 일, 끝난 일(끝났다는 기록과 날짜)을 돌려준다. ledgerText는 답에 그대로 옮기는 약속 장부다. AI와 나눈 대화의 할 일은 '나'로 묶는다.",
   capture_conversation:
     "사용자가 지금 나눈 대화를 보관함에 저장해 달라고 할 때만 쓴다. 역할(user/assistant)과 내용을 원문 그대로 넣는다. 저장된 대화는 사용자가 forget_conversation으로 지울 때까지 보관된다. " +
     "저장 뒤 관계 분석이 뒤에서 예약되며, 결과는 get_analysis_status로 확인한다.",
@@ -77,6 +86,7 @@ const PASTE_DESCRIPTION_BUNDLE =
   "사용자가 대화 원문(카카오톡 대화 내보내기 txt·csv, ChatGPT·Claude 대화, 또는 '나:'/'AI:'로 적은 대화)을 붙여 넣거나 파일로 첨부하고, 정리를 요청하거나 그 대화에 대해 물을 때 쓴다 (예: '회비 얼마로 하기로 했지?'). " +
   "사용자의 질문은 question에 넣는다. 그러면 answer에 원문 근거와 함께 답하고, 그 결정이 나중에 바뀌었는지와 아직 안 정해진 것도 알려 준다. " +
   "대화들 사이의 관계(이어감, 결정 변경, 모순, 해결, 구체화, 같은 프로젝트), 지금 유효한 결정과 바뀐 이력, 아직 안 풀린 질문, 모순, 단톡방에 그대로 올릴 공지 초안(notice)을 돌려준다. " +
+  "놓친 사이 달라진 것을 물으면 since(날짜)나 days를, 누가 뭘 맡았는지 물으면 byPerson: true를 함께 넣는다. " +
   "원문과 분석 결과는 저장하지 않는다. 사용자가 붙여 넣은 텍스트를 text에 그대로 넣는다. 여러 대화는 '---' 줄로 나뉜다. 예시 단톡방은 text에 sample:club-trip(사진동아리 겨울 출사) 또는 sample:team-chat(캡스톤 팀플)을 넣는다.";
 
 /** 번들 모드에서 미리 분석하지 않은 대화를 규칙으로 분석했을 때 notes 맨 앞에 붙는다 (에이전트 지시문이 이 낱말을 본다). */
@@ -153,7 +163,7 @@ function runnerOf(deps: McpDeps): AnalysisRunner {
 /** 번들 모드에서 모든 요청을 받는 읽기 전용 데모 보관함 */
 export const BUNDLE_CALLER: Caller = { connectionId: "bundle", userId: "bundle", workspaceId: "demo", readOnly: true, autoCapture: false };
 
-export const SERVER_VERSION = "0.3.2";
+export const SERVER_VERSION = "0.3.3";
 
 /** 실패 문구. 심사위원·사용자에게 그대로 보이므로 무엇이 안 됐고 무엇은 계속 되는지를 적는다. */
 export const FAIL_MESSAGES = {
@@ -270,6 +280,10 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, opts: BuildOptions
   });
 
   tool("list_schedule", C.ListScheduleInput, C.ListScheduleOutput, async (args) => schedule(await graphOf(deps, caller), args.flowId));
+
+  tool("catch_up", C.CatchUpInput, C.CatchUpOutput, async (args) => catchUp(await graphOf(deps, caller), args));
+
+  tool("list_commitments", C.ListCommitmentsInput, C.ListCommitmentsOutput, async (args) => commitments(await graphOf(deps, caller), args));
 
   tool("list_proposals", C.ListProposalsInput, C.ListProposalsOutput, async (args) =>
     deps.bundle

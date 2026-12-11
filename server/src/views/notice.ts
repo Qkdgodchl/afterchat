@@ -41,7 +41,7 @@ function lastDate(ix: GraphIndex): Date | null {
  * "이전:"에 쓸 앞 결정. 바뀐 이력이 여러 갈래(숙소·저녁 등)로 섞여 있으면 바로 앞 기록이 다른 이야기일 수 있어서,
  * 지금 결정과 글자쌍이 가장 많이 겹치는 기록을 고른다. 같으면 더 최근 것.
  */
-function closestPrev<T extends { statement: string }>(current: string, history: T[]): T | undefined {
+export function closestPrev<T extends { statement: string }>(current: string, history: T[]): T | undefined {
   const cur = bigrams(current);
   let best: T | undefined;
   let bestScore = -1;
