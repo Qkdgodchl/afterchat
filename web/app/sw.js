@@ -1,7 +1,7 @@
 // Afterchat 앱(서비스 예시) 서비스 워커.
 // 설치 때 앱 파일과 결과 데이터를 캐시해 두고, 요청은 늘 네트워크 먼저(안 되면 캐시)로 준다.
 // 캐시 이름은 "afterchat-app-" 접두사로만 만들고 지운다 (같은 github.io 주소의 다른 앱 캐시는 건드리지 않는다).
-const VERSION = "afterchat-app-v6";
+const VERSION = "afterchat-app-v7";
 const SHELL = [
   "./",
   "index.html",

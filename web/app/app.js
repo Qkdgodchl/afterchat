@@ -620,7 +620,7 @@ function renderAsk() {
   const cur = items.find((x) => x.id === askId) || items[0];
   const where = ANSWERS.where || "로컬 실행";
   return [
-    h("p", { class: "lead", text: `${ANSWERS.ranOn || ""} 로컬에서 돌린 에이전트의 실제 답입니다. 같은 문장을 심사 엔드포인트에 보내 볼 수 있습니다 (문장은 실행마다 조금 다를 수 있습니다).` }),
+    h("p", { class: "lead", text: `${ANSWERS.ranOn || ""} ${where === "운영 엔드포인트" ? "운영 엔드포인트에서" : "로컬에서"} 돌린 에이전트의 실제 답입니다. 같은 문장을 심사 엔드포인트에 보내 볼 수 있습니다 (문장은 실행마다 조금 다를 수 있습니다).` }),
     h(
       "div",
       { class: "qs" },
